@@ -355,9 +355,10 @@ function exitFacility(){
 function nearestCar(){let best=null,dist=5;for(const c of cars){if(c.userData.traffic||c.userData.service)continue;const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
 function interact(){
  if(activeFacility){exitFacility();return}
- if(inCar){toast("차량에서 내린 뒤 이용할 수 있습니다");return}
- let best=null,dist=12;for(const p of locations){const d=Math.hypot(local.position.x-p.x,local.position.z-p.z);if(d<dist){best=p;dist=d}}
+ const actor=inCar&&car?car.position:local.position;
+ let best=null,dist=12;for(const p of locations){const d=Math.hypot(actor.x-p.x,actor.z-p.z);if(d<dist){best=p;dist=d}}
  if(!best){toast("주변에 이용할 수 있는 시설이 없습니다");return}
+ if(inCar&&best.kind!=="parking"){toast("차량에서 내린 뒤 이용할 수 있습니다");return}
  const panel=document.querySelector("#servicePanel");panel.style.display="block";
  document.querySelector("#serviceTitle").textContent=best.name;
  document.querySelector("#gasActions").style.display=best.type==="gas"?"block":"none";
