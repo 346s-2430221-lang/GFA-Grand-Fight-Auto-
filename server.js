@@ -33,6 +33,9 @@ const makeProfile = (saved = {}) => ({
   hotelStays: clamp(saved.hotelStays ?? 0, 0, 1000000),
   mission: saved.mission && typeof saved.mission === "object" ? saved.mission : null,
   job: saved.job && typeof saved.job === "object" ? saved.job : null,
+  friends: Array.isArray(saved.friends) ? [...new Set(saved.friends.filter(id => typeof id === "string" && id.length >= 12 && id.length <= 64))].slice(0, 100) : [],
+  friendRequests: Array.isArray(saved.friendRequests) ? [...new Set(saved.friendRequests.filter(id => typeof id === "string" && id.length >= 12 && id.length <= 64))].slice(0, 100) : [],
+  playerName: cleanName(saved.playerName || "Player"),
   lastFuelAt: Date.now()
 });
 const scheduleProfileSave = () => {
@@ -78,7 +81,9 @@ const persistSocketProfile = (socketId) => {
   profileStore[clientId] = {
     cash: profile.cash, fuel: profile.fuel, vehicles: profile.vehicles,
     inventory: profile.inventory, hotelStays: profile.hotelStays,
-    mission: profile.mission, job: profile.job
+    mission: profile.mission, job: profile.job,
+    friends: profile.friends, friendRequests: profile.friendRequests,
+    playerName: profile.playerName
   };
   scheduleProfileSave();
 };
@@ -99,7 +104,14 @@ io.on("connection", (socket) => {
   lastProfileSave.set(socket.id, Date.now());
   players.set(socket.id, player);
   profiles.set(socket.id, profile);
+  profileStore[clientId] = { ...(profileStore[clientId] || {}), friends: profile.friends, friendRequests: profile.friendRequests, playerName: profile.playerName };
   socket.emit("world:init", Array.from(players.values()));
+  socket.emit("friend:self", { code: clientId });
+  socket.emit("friend:list", profile.friends.map(id => ({ id, name: profileStore[id]?.playerName || "Player", online: [...profileIds.entries()].some(([sid, pid]) => pid === id && players.has(sid)) })));
+  for (const requesterId of profile.friendRequests) {
+    const requesterSocket = [...profileIds.entries()].find(([, pid]) => pid === requesterId)?.[0];
+    if (requesterSocket) io.to(requesterSocket).emit("friend:requestReceived", { id: clientId, name: profile.playerName });
+  }
   sendEconomy(socket, profile);
   socket.broadcast.emit("player:join", player);
 
@@ -109,6 +121,7 @@ io.on("connection", (socket) => {
     if (!p || !account || !data || typeof data !== "object") return;
     const oldPosition = { x: p.x, z: p.z };
     p.name = cleanName(data.name || p.name);
+    if (account.playerName !== p.name) { account.playerName = p.name; persistSocketProfile(socket.id); }
     p.x = clamp(data.x, -480, 480);
     p.y = clamp(data.y, -2, 20);
     p.z = clamp(data.z, -480, 480);
@@ -281,6 +294,77 @@ io.on("connection", (socket) => {
         break;
       }
     }
+  });
+
+  socket.on("friend:list", () => {
+    const account = profiles.get(socket.id);
+    if (!account) return;
+    const list = account.friends.map(id => ({
+      id, name: profileStore[id]?.playerName || "Player",
+      online: [...profileIds.entries()].some(([sid, pid]) => pid === id && players.has(sid))
+    }));
+    socket.emit("friend:list", list);
+  });
+
+  socket.on("friend:request", (rawId) => {
+    const fromId = profileIds.get(socket.id), account = profiles.get(socket.id);
+    const targetId = String(rawId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    if (!account || targetId.length < 12 || targetId.length > 64 || targetId === fromId)
+      return socket.emit("economy:notice", "친구 코드를 다시 확인해 주세요.");
+    if (account.friends.includes(targetId)) return socket.emit("economy:notice", "이미 친구로 등록되어 있습니다.");
+    const targetSocketId = [...profileIds.entries()].find(([, id]) => id === targetId)?.[0];
+    const targetProfile = targetSocketId ? profiles.get(targetSocketId) : null;
+    const targetSaved = profileStore[targetId];
+    if (!targetProfile && !targetSaved) return socket.emit("economy:notice", "등록된 친구 코드를 찾을 수 없습니다.");
+    const requests = targetProfile ? targetProfile.friendRequests : (targetSaved.friendRequests || []);
+    if (requests.includes(fromId)) return socket.emit("economy:notice", "이미 친구 요청을 보냈습니다.");
+    requests.push(fromId);
+    if (targetProfile) persistSocketProfile(targetSocketId);
+    else { targetSaved.friendRequests = requests; scheduleProfileSave(); }
+    const sender = players.get(socket.id);
+    if (targetSocketId) io.to(targetSocketId).emit("friend:requestReceived", { id: fromId, name: sender?.name || "Player" });
+    socket.emit("economy:notice", targetSocketId ? "친구 요청을 보냈습니다." : "친구가 접속하면 요청이 전달됩니다.");
+  });
+
+  socket.on("friend:accept", (rawId) => {
+    const myId = profileIds.get(socket.id), account = profiles.get(socket.id);
+    const requesterId = String(rawId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    if (!account || !account.friendRequests.includes(requesterId) || requesterId.length < 12) return;
+    account.friendRequests = account.friendRequests.filter(id => id !== requesterId);
+    if (!account.friends.includes(requesterId)) account.friends.push(requesterId);
+    const requesterSocketId = [...profileIds.entries()].find(([, id]) => id === requesterId)?.[0];
+    const requesterProfile = requesterSocketId ? profiles.get(requesterSocketId) : null;
+    if (requesterProfile) {
+      requesterProfile.friendRequests = requesterProfile.friendRequests.filter(id => id !== myId);
+      if (!requesterProfile.friends.includes(myId)) requesterProfile.friends.push(myId);
+      persistSocketProfile(requesterSocketId);
+      io.to(requesterSocketId).emit("friend:accepted", { id: myId, name: players.get(socket.id)?.name || "Player" });
+    } else if (profileStore[requesterId]) {
+      const saved = profileStore[requesterId];
+      saved.friendRequests = (saved.friendRequests || []).filter(id => id !== myId);
+      saved.friends = [...new Set([...(saved.friends || []), myId])];
+      scheduleProfileSave();
+    }
+    persistSocketProfile(socket.id);
+    socket.emit("economy:notice", "친구가 추가되었습니다!");
+    socket.emit("friend:list", account.friends.map(id => ({ id, name: profileStore[id]?.playerName || "Player", online: [...profileIds.entries()].some(([sid, pid]) => pid === id && players.has(sid)) })));
+  });
+
+  socket.on("friend:invite", (rawId) => {
+    const myId = profileIds.get(socket.id), account = profiles.get(socket.id);
+    const friendId = String(rawId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    if (!account || !account.friends.includes(friendId)) return socket.emit("economy:notice", "친구 목록에서 선택해 주세요.");
+    const targetSocketId = [...profileIds.entries()].find(([, id]) => id === friendId)?.[0];
+    if (!targetSocketId) return socket.emit("economy:notice", "친구가 현재 오프라인입니다.");
+    io.to(targetSocketId).emit("friend:inviteReceived", { id: myId, name: players.get(socket.id)?.name || "Player" });
+    socket.emit("economy:notice", "친구에게 현재 서버 초대를 보냈습니다.");
+  });
+
+  socket.on("friend:inviteAccept", (rawId) => {
+    const friendId = String(rawId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    const targetSocketId = [...profileIds.entries()].find(([, id]) => id === friendId)?.[0];
+    if (targetSocketId) io.to(targetSocketId).emit("friend:inviteAccepted", { name: players.get(socket.id)?.name || "친구" });
+    socket.emit("economy:notice", "이미 같은 서버에 있어요. 친구와 함께 도시를 탐험하세요!");
   });
 
   socket.on("chat:send", (message) => {
