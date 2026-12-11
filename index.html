@@ -185,6 +185,57 @@ for(let gx=-5;gx<5;gx++)for(let gz=-5;gz<5;gz++){
  createCityBuilding(cx+7,cz-4,9+Math.random()*2,12+Math.random()*3,18+Math.random()*48,Math.floor(Math.random()*3));
  createCityBuilding(cx,cz+11,11+Math.random()*2,7+Math.random()*2,8+Math.random()*12,0);
 }
+
+ // Downtown landmark district: signature skyline buildings around the central avenues.
+ const landmarkGlass= new THREE.MeshPhysicalMaterial({color:0x6da5bd,roughness:.2,metalness:.42,transparent:true,opacity:.86});
+ const landmarkTrim=mat(0x243847,.42,.62);
+ function createLandmark(cx,cz,w,d,h,name,color,kind){
+  const base=box(w,h,d,mat(kind==="mall"?0x9babb0:kind==="hotel"?0x5c6f7e:kind==="parking"?0x64717a:0x425d70,.52,.35),cx,h/2,cz);
+  solidBlocks.push({x:cx,z:cz,w:w+1.5,d:d+1.5});
+  const front=cz-d/2-.1;
+  // Continuous glass bands and vertical facade ribs.
+  for(let y=4;y<h-2;y+=kind==="tower"?5:4){
+   const band=new THREE.Mesh(new THREE.BoxGeometry(w-.8,.42,.12),landmarkGlass);
+   band.position.set(cx,y,front);scene.add(band);
+   for(let x=-w/2+1;x<w/2;x+=4){
+    const rib=box(.16,3.1,.22,landmarkTrim,cx+x,y+1.6,front-.08,false);
+   }
+  }
+  // Main entrance and illuminated building identity sign.
+  const entrance=new THREE.Mesh(new THREE.BoxGeometry(Math.min(4,w*.38),3.2,.2),landmarkGlass);
+  entrance.position.set(cx,1.7,front-.12);scene.add(entrance);
+  const sign=box(w*.72,1.15,.28,glow(color),cx,Math.min(h-2,7),front-.3,false);
+  sign.userData.landmark=name;
+  // Rooftop silhouette gives each landmark a distinct skyline profile.
+  box(w*.72,.7,d*.72,landmarkTrim,cx,h+.35,cz,false);
+  if(kind==="tower"){
+   box(1.1,12,1.1,landmarkTrim,cx,h+6,cz,false);
+   const beacon=new THREE.Mesh(new THREE.SphereGeometry(.65,10,8),glow(0xff526d));beacon.position.set(cx,h+12,cz);scene.add(beacon);
+  }else if(kind==="mall"){
+   for(let x=-w/2+2;x<w/2-1;x+=4)box(.22,3,.3,mat(0xe5e9ec,.3,.25),cx+x,h+1.8,cz,false);
+   box(w*.82,.5,d*.7,mat(0x8b9ca5,.35,.35),cx,h+1,cz,false);
+  }else if(kind==="hotel"){
+   const canopy=box(w*.78,.45,2.1,glow(color),cx,4.2,front-1,false);
+   for(let x=-w/2+1.3;x<w/2-1;x+=2.5){
+    const balcony=box(1.5,.12,.65,landmarkTrim,cx+x,6,front-.35,false);
+   }
+  }else if(kind==="parking"){
+   // Open-looking parking levels with repeated horizontal deck edges.
+   for(let y=4;y<h;y+=5)box(w+.3,.32,d+.3,landmarkTrim,cx,y,cz,false);
+   for(let y=5;y<h;y+=5){
+    const opening=new THREE.Mesh(new THREE.BoxGeometry(w*.68,2.4,.16),landmarkGlass);
+    opening.position.set(cx,y,front-.08);scene.add(opening);
+   }
+   const ramp=box(w*.5,.35,d*.22,mat(0x39454d,.9,.1),cx,h*.52,cz+d*.27,false);ramp.rotation.x=-.18;
+  }
+ }
+ createLandmark(-21,-21,16,17,96,"GTF CENTRAL TOWER",0x36c8ff,"tower");
+ createLandmark(21,-21,18,17,22,"GTF MEGA MALL",0xffbd55,"mall");
+ createLandmark(-13,21,9,13,42,"GTF GRAND HOTEL",0xd58bff,"hotel");
+ createLandmark(13,21,9,13,27,"GTF PARKING",0x55d8b1,"parking");
+ createLandmark(-21,63,14,15,54,"GTF BUSINESS CENTER",0x55b6ee,"tower");
+ createLandmark(21,63,13,14,32,"GTF CITY HALL",0xe7c46d,"mall");
+
 for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){if(Math.random()>.35)continue;const x=i*42+8,z=j*42+8;for(let k=-1;k<=1;k++){box(.13,.02,1.2,lineMat,x+k*2,.13,z,false)}}
 
 // Player avatars
