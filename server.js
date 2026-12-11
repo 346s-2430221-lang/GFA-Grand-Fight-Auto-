@@ -105,6 +105,7 @@ io.on("connection", (socket) => {
   players.set(socket.id, player);
   profiles.set(socket.id, profile);
   profileStore[clientId] = { ...(profileStore[clientId] || {}), friends: profile.friends, friendRequests: profile.friendRequests, playerName: profile.playerName };
+  persistSocketProfile(socket.id);
   socket.emit("world:init", Array.from(players.values()));
   socket.emit("friend:self", { code: clientId });
   socket.emit("friend:list", profile.friends.map(id => ({ id, name: profileStore[id]?.playerName || "Player", online: [...profileIds.entries()].some(([sid, pid]) => pid === id && players.has(sid)) })));
