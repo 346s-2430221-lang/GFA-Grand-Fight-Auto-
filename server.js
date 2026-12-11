@@ -165,6 +165,7 @@ io.on("connection", (socket) => {
     p.z = clamp(data.z, -480, 480);
     p.heading = clamp(data.heading, -1000, 1000);
     p.vehicle = Boolean(data.vehicle);
+    p.emote = ["wave", "dance", "sit"].includes(data.emote) ? data.emote : null;
     const look = data.appearance && typeof data.appearance === "object" ? data.appearance : {};
     const palette = {
       skin: ["#e6b995", "#f2cfad", "#bd8968", "#80563f"],
