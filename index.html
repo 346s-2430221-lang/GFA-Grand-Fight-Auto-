@@ -777,7 +777,7 @@ function animate(now){
  // Ambient city traffic loops along the avenues without entering the pedestrian area.
  for(const t of traffic){t.position.x+=t.userData.direction*t.userData.speed*dt;if(t.position.x>225)t.position.x=-225;if(t.position.x< -225)t.position.x=225;}
  // Pedestrians stroll gently around their sidewalk patrol points.
- for(const npc of pedestrians){const phase=now*.00045+npc.userData.phase;npc.position.x=npc.userData.originX+Math.sin(phase)*3.2;npc.position.z=npc.userData.originZ+Math.cos(phase*.7)*1.8;npc.rotation.y=Math.atan2(Math.cos(phase),-Math.sin(phase));}
+ for(const npc of pedestrians){const phase=now*.00045+npc.userData.phase;npc.position.x=npc.userData.originX+Math.sin(phase)*3.2;npc.position.z=npc.userData.originZ+Math.cos(phase*.7)*1.8;npc.rotation.y=Math.atan2(Math.cos(phase),-Math.sin(phase));const r=npc.userData.rig;if(r){const step=Math.sin(phase*3.1)*.42;r.armL.rotation.x=step;r.armR.rotation.x=-step;r.legL.rotation.x=-step;r.legR.rotation.x=step}}
  updateMissionDistance();markerRing.rotation.z+=dt*.8;
  const target=inCar&&car?car.position:local.position;
  if(rainPoints.visible){rainPoints.position.set(target.x,0,target.z);const p=rainGeometry.attributes.position;for(let i=0;i<rainCount;i++){p.array[i*3+1]-=dt*27;if(p.array[i*3+1]<0){p.array[i*3+1]=35+Math.random()*5;p.array[i*3]=(Math.random()-.5)*90;p.array[i*3+2]=(Math.random()-.5)*90}}p.needsUpdate=true}
