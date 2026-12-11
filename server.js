@@ -55,13 +55,14 @@ io.on("connection", (socket) => {
     p.heading = clamp(data.heading, -1000, 1000);
     p.vehicle = Boolean(data.vehicle);
     p.updatedAt = Date.now();
+    const fuelBeforeUpdate = account.fuel;
     if (p.vehicle) {
       const travelled = distance(oldPosition, p);
       account.fuel = Math.max(0, account.fuel - travelled * 0.006);
     }
     account.lastFuelAt = p.updatedAt;
     socket.broadcast.emit("player:update", p);
-    if (p.vehicle && account.fuel <= 0) socket.emit("economy:notice", "연료가 부족합니다. 주유소로 이동하세요.");
+    if (p.vehicle && fuelBeforeUpdate > 0 && account.fuel <= 0) socket.emit("economy:notice", "연료가 부족합니다. 주유소로 이동하세요.");
     sendEconomy(socket, account);
   });
 
