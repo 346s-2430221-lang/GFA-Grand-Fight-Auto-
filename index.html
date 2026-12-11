@@ -87,7 +87,9 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
  <div class="pad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
  <div class="actions"><button data-key="shift">RUN</button><button id="jump">JUMP</button><button id="enterCar">CAR</button><button id="use">USE</button><button id="mobileFire">FIRE</button></div>
 </div>
-<div id="start"><div class="card panel"><h1 class="logo">G<span>T</span>F</h1><div style="letter-spacing:.28em;font-size:10px;color:#8fa8c5">GRAND CITY ONLINE</div><p class="sub">끝없이 펼쳐진 도시에서 자유롭게 탐험하고<br>친구들과 함께 플레이하세요.</p><input id="name" maxlength="16" placeholder="플레이어 이름" value="Player"><button id="join">도시 입장하기</button><div class="small">현재 프리뷰 · 온라인 서버 주소는 설정 후 연결됩니다.</div></div></div>
+<div id="start"><div class="card panel"><h1 class="logo">G<span>T</span>F</h1><div style="letter-spacing:.28em;font-size:10px;color:#8fa8c5">GRAND CITY ONLINE</div><p class="sub">끝없이 펼쳐진 도시에서 자유롭게 탐험하고<br>친구들과 함께 플레이하세요.</p><input id="name" maxlength="16" placeholder="플레이어 이름" value="Player">
+<input id="serverAddress" maxlength="180" placeholder="Render 서버 주소 (https://....onrender.com)" style="width:100%;margin-bottom:10px;text-align:center">
+<button id="join">도시 입장하기</button><div class="small">현재 프리뷰 · 온라인 서버 주소는 설정 후 연결됩니다.</div></div></div>
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 import { io } from "https://cdn.socket.io/4.8.1/socket.io.esm.min.js";
@@ -253,6 +255,9 @@ const remote=new Map();
 function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player"}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
+let playerId=localStorage.getItem("gtf-player-id");
+if(!playerId){playerId=globalThis.crypto?.randomUUID?.()||("gtf-"+Math.random().toString(36).slice(2)+Date.now().toString(36));localStorage.setItem("gtf-player-id",playerId)}
+document.querySelector("#serverAddress").value=serverUrl;
 let economy={cash:1200,fuel:100,vehicles:["starter"],inventory:[],hotelStays:0,mission:null,job:null};
 const weaponCatalog={pulse:{name:"PULSE",color:0x45ddff,cooldown:420,range:42,damage:18},burst:{name:"BURST",color:0xffbd55,cooldown:720,range:55,damage:12},shock:{name:"SHOCK",color:0xb78cff,cooldown:1100,range:24,damage:34}};let equippedWeapon="pulse",lastShot=0;const projectiles=[];let weaponModel=null;
 const spawnedOwned=new Set(["starter"]);
@@ -403,7 +408,7 @@ function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=c
 function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
 function connect(){
  if(!serverUrl){document.querySelector("#connection").textContent="로컬 프리뷰";document.querySelector("#dot").style.background="#ffb84d";return}
- socket=io(serverUrl,{transports:["websocket","polling"]});
+ socket=io(serverUrl,{transports:["websocket","polling"],auth:{playerId}});
  socket.on("connect",()=>{document.querySelector("#connection").textContent="온라인";document.querySelector("#dot").style.background="#52e3a4";socket.emit("player:update",snapshot())});
  socket.on("connect_error",()=>{document.querySelector("#connection").textContent="연결 오류";document.querySelector("#dot").style.background="#ff6464"});
  socket.on("world:init",list=>{list.forEach(addRemote);updateCount()});
@@ -423,7 +428,7 @@ function showShot(data){const origin=new THREE.Vector3(data.x,data.y,data.z),dir
 function fireWeapon(){if(!joined||inCar)return;const cfg=weaponCatalog[equippedWeapon],now=performance.now();if(now-lastShot<cfg.cooldown)return;lastShot=now;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));const origin={x:local.position.x+dir.x*.9,y:1.5,z:local.position.z+dir.z*.9};showShot({...origin,dx:dir.x,dz:dir.z,weapon:equippedWeapon});if(socket?.connected)socket.emit("combat:shoot",{x:origin.x,y:origin.y,z:origin.z,dx:dir.x,dz:dir.z,weapon:equippedWeapon})}
 function addMessage(name,text){const el=document.createElement("div");const b=document.createElement("b");b.textContent=name+": ";el.append(b,document.createTextNode(text));const box=document.querySelector("#messages");box.append(el);box.scrollTop=box.scrollHeight;while(box.children.length>30)box.firstChild.remove()}
 document.querySelector("#chatform").addEventListener("submit",e=>{e.preventDefault();const input=document.querySelector("#chatinput"),v=input.value.trim();if(!v)return;if(socket?.connected)socket.emit("chat:send",v);else addMessage(playerName,v);input.value=""});
-document.querySelector("#join").addEventListener("click",()=>{playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
+document.querySelector("#join").addEventListener("click",()=>{playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";serverUrl=document.querySelector("#serverAddress").value.trim().replace(/\/$/,"");if(serverUrl){try{const parsed=new URL(serverUrl);if(!["https:","http:"].includes(parsed.protocol))throw new Error("protocol");localStorage.setItem("gtf-server",serverUrl)}catch{toast("Render 서버 주소를 https:// 주소로 입력하세요");return}}else localStorage.removeItem("gtf-server");joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
 document.querySelector("#missionStart").addEventListener("click",()=>socket?.connected?socket.emit("mission:start"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
 document.querySelector("#missionClaim").addEventListener("click",()=>socket?.connected?socket.emit("mission:claim"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
 document.querySelector("#taxiStart").addEventListener("click",()=>socket?.connected?socket.emit("job:start","taxi"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
