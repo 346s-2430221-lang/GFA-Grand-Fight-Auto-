@@ -112,6 +112,12 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
 </div>
 <div id="start"><div class="card panel"><h1 class="logo">G<span>T</span>F</h1><div style="letter-spacing:.28em;font-size:10px;color:#8fa8c5">GRAND CITY ONLINE</div><p class="sub">끝없이 펼쳐진 도시에서 자유롭게 탐험하고<br>친구들과 함께 플레이하세요.</p><input id="name" maxlength="16" placeholder="플레이어 이름" value="Player">
 <input id="serverAddress" maxlength="180" placeholder="Render 서버 주소 (https://....onrender.com)" style="width:100%;margin-bottom:10px;text-align:center">
+<div id="avatarCreator" style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 12px;text-align:left">
+ <label style="font-size:10px;color:#a9bed5">상의 색상<select id="avatarShirt" style="display:block;width:100%;margin-top:4px"><option value="#42d9ff">시티 블루</option><option value="#ff8b62">코랄</option><option value="#a78bfa">라벤더</option><option value="#72e0a1">민트</option><option value="#f2c14e">골드</option><option value="#f18ab6">핑크</option></select></label>
+ <label style="font-size:10px;color:#a9bed5">머리 색상<select id="avatarHair" style="display:block;width:100%;margin-top:4px"><option value="#172638">블랙</option><option value="#68452f">브라운</option><option value="#d7b56d">블론드</option><option value="#6b83d9">블루</option><option value="#d66a91">핑크</option></select></label>
+ <label style="font-size:10px;color:#a9bed5">피부 톤<select id="avatarSkin" style="display:block;width:100%;margin-top:4px"><option value="#e6b995">웜 베이지</option><option value="#f2cfad">라이트</option><option value="#bd8968">브론즈</option><option value="#80563f">딥 브라운</option></select></label>
+ <label style="font-size:10px;color:#a9bed5">바지 색상<select id="avatarPants" style="display:block;width:100%;margin-top:4px"><option value="#25364a">네이비</option><option value="#30343b">차콜</option><option value="#526b55">올리브</option><option value="#6d527d">퍼플</option></select></label>
+</div>
 <button id="join">도시 입장하기</button><div class="small">현재 프리뷰 · 온라인 서버 주소는 설정 후 연결됩니다.</div></div></div>
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
@@ -346,6 +352,16 @@ function makeAvatar(color=0x42d9ff){
  const backpack=part(new THREE.BoxGeometry(.48,.55,.22),dark,0,1.25,-.39);
  backpack.rotation.x=-.08;
  g.userData.rig={armL,armR,legL,legR,head,torso};
+ g.userData.appearance={skin,shirt,hair,pants};
+ g.userData.applyAppearance=(a={})=>{
+  const p=g.userData.appearance;
+  if(a.skin)p.skin.color.set(a.skin);
+  if(a.shirt)p.shirt.color.set(a.shirt);
+  if(a.hair)p.hair.color.set(a.hair);
+  if(a.pants)p.pants.color.set(a.pants);
+  g.userData.look={skin:a.skin||"#e6b995",shirt:a.shirt||"#42d9ff",hair:a.hair||"#172638",pants:a.pants||"#25364a"};
+ };
+ g.userData.applyAppearance();
  g.userData.walkPhase=Math.random()*Math.PI*2;
  return g;
 }
@@ -373,7 +389,7 @@ function setPartyTag(g,label){
  ctx.fillStyle="#76e5ff";ctx.font="bold 48px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,256,65);
  sprite.material.map.needsUpdate=true;sprite.visible=true;
 }
-function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player";if(partyMemberIds.has(p.id)){const member=currentParty?.members.find(m=>m.id===p.id);setPartyTag(g,(member?.leader?"★ ":"")+(member?.name||p.name||"파티원"))}}
+function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}if(p.appearance)g.userData.applyAppearance?.(p.appearance);g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player";if(partyMemberIds.has(p.id)){const member=currentParty?.members.find(m=>m.id===p.id);setPartyTag(g,(member?.leader?"★ ":"")+(member?.name||p.name||"파티원"))}}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
 let playerId=localStorage.getItem("gtf-player-id");
@@ -452,7 +468,20 @@ function buildInterior(p){
  const add=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o};
  add(26,.5,24,floor,0,-.25,0);add(26,10,.6,wall,0,5,-12);add(.6,10,24,wall,-13,5,0);add(.6,10,24,wall,13,5,0);add(26,10,.6,wall,0,5,12);
  add(26,.35,24,mat(0x263643,.7,.2),0,10,0);
- const label=new THREE.Mesh(new THREE.BoxGeometry(12,1.5,.2),glow(p.kind==="mall"?0xffc45c:p.kind==="hotel"?0xd58bff:p.kind==="parking"?0x55d8b1:0x55b6ee));label.position.set(0,7,-11.55);g.add(label);
+ const label=new THREE.Mesh(new THREE.BoxGeometry(12,1.5,.2),glow(p.kind==="mall"?0xffc45c:p.kind==="hotel"?0xd58bff:p.kind==="parking"?0x55d8b1:p.kind==="cafe"?0xf0a56b:p.kind==="arcade"?0xd66dff:0x55b6ee));label.position.set(0,7,-11.55);g.add(label);
+ // Ceiling lights, wall trim and floor guides make each room feel like a real place.
+ for(const x of [-8,0,8]){
+  add(3,.12,2,mat(0xd9efff,.25,.2),x,9.55,0);
+  const lamp=new THREE.PointLight(p.kind==="arcade"?0xb56cff:0x9bdfff,p.kind==="arcade"?1.4:1,15);lamp.position.set(x,8.8,0);g.add(lamp);
+  add(.18,8,.18,mat(0x8296a3,.5,.35),x,5,-11.55);
+ }
+ for(const z of [-8,0,8])add(24,.12,.18,mat(0x8296a3,.5,.35),0,.04,z);
+ // Small plants and seating break up otherwise empty corners.
+ const planter=mat(0x344b43,.85),leaf=mat(0x4d9b68,.8);
+ for(const x of [-10,10]){
+  add(1.4,.7,1.4,planter,x,.35,9);
+  const plant=new THREE.Mesh(new THREE.SphereGeometry(.8,8,7),leaf);plant.position.set(x,1.25,9);g.add(plant);
+ }
  if(p.kind==="mall"){
   for(let side of [-1,1])for(let i=0;i<3;i++){const x=side*8,z=-6+i*6;add(5,3,3,mat([0x28a9a0,0x548ee8,0xd66d91][i],.45,.15),x,1.5,z);add(4.2,1.2,.12,glow([0x28d7c5,0x75aaff,0xff8db5][i]),x,3.2,z-1.58)}
   add(5,.15,5,mat(0xe5e8eb,.3,.3),0,.1,0);
@@ -472,6 +501,15 @@ function buildInterior(p){
  }else{
   add(8,4,5,mat(0x40586b,.45,.3),-6,2,-3);add(5,2,2,mat(0x718b9a,.45,.3),6,1,2);
   for(let x of [-8,0,8])add(.16,6,.16,glow(0x68cfff),x,3,-8);
+  if(p.kind==="office"){
+   for(let x of [-8,0,8]){add(3,.18,1.4,mat(0x34485a,.5,.25),x,1.1,1);add(.12,1.5,.12,mat(0x8395a2,.45,.5),x-1.2,.35,1);add(.12,1.5,.12,mat(0x8395a2,.45,.5),x+1.2,.35,1)}
+   add(10,.2,1.4,mat(0x273c50,.45,.2),0,3.5,-8.5);
+   for(let x of [-4,0,4])add(1.5,2.2,.12,glow(0x56cfff),x,5,-11.5);
+  }
+ }
+ if(p.kind==="hotel"){
+  add(3,.3,2,mat(0xe7d6b4,.8),-6,1.8,1);add(.16,1.6,.16,mat(0x8b6b50,.7),-7.3,1,1);add(.16,1.6,.16,mat(0x8b6b50,.7),-4.7,1,1);
+  add(1.2,1.8,.16,mat(0x3d5368,.45,.3),9,1,8);
  }
  roomGroups.set(p.kind,g);
 }
@@ -693,7 +731,10 @@ function showFriendInvite(data){
  const accept=document.createElement("button");accept.textContent="수락";accept.style.cssText="padding:4px 7px;font-size:9px";accept.onclick=()=>{socket?.emit("friend:inviteAccept",data.id);row.remove()};
  row.append(label,accept);box.append(row);document.querySelector("#friendsPanel").style.display="block";
 }
-function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar}}
+function currentAppearance(){return{...(local.userData.look||{})}}
+function applyLocalAppearance(){const appearance={skin:document.querySelector("#avatarSkin").value,shirt:document.querySelector("#avatarShirt").value,hair:document.querySelector("#avatarHair").value,pants:document.querySelector("#avatarPants").value};local.userData.applyAppearance(appearance);return appearance}
+["avatarSkin","avatarShirt","avatarHair","avatarPants"].forEach(id=>document.querySelector("#"+id).addEventListener("change",()=>applyLocalAppearance()));
+function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar,appearance:currentAppearance()}}
 function updateCount(){document.querySelector("#count").textContent=remote.size+1}
 function renderEconomy(data){economy={...economy,...data};arcadeBest=economy.arcadeBest||0;document.querySelector("#activityStats").textContent="☕ 카페 "+(economy.coffeeCount||0)+"회 · 🎮 아케이드 "+(economy.arcadePlays||0)+"회 · 최고 "+arcadeBest+"점";const arcadeBestEl=document.querySelector("#arcadeBest");if(arcadeBestEl)arcadeBestEl.textContent=arcadeBest;document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";const inv=economy.inventory||[];document.querySelector("#inventoryCount").textContent=inv.reduce((n,item)=>n+item.count,0);document.querySelector("#hotelStays").textContent=economy.hotelStays||0;document.querySelector("#inventoryList").textContent=inv.length?inv.map(item=>item.label+" ×"+item.count).join(" · "):"보유 아이템 없음";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const m=economy.mission;document.querySelector("#missionText").textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance();updateJobDistance()}
 function updateMissionDistance(){const m=economy.mission;if(!m){document.querySelector("#missionClaim").style.display="none"}else{const target=inCar&&car?car.position:local.position;const d=Math.hypot(target.x-m.target.x,target.z-m.target.z);document.querySelector("#missionClaim").style.display=d<=14?"inline-block":"none"}updateJobDistance()}
@@ -732,7 +773,7 @@ document.querySelector("#weatherToggle").addEventListener("click",()=>setWeather
 document.querySelector("#shieldAbility").addEventListener("click",()=>activateGadget("shield"));
 document.querySelector("#gravityAbility").addEventListener("click",()=>activateGadget("gravity"));
 document.querySelector("#dashAbility").addEventListener("click",()=>activateGadget("dash"));
-document.querySelector("#join").addEventListener("click",()=>{initAudio();audioCtx?.resume();tone(660,.12);playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";serverUrl=document.querySelector("#serverAddress").value.trim().replace(/\/$/,"");if(serverUrl){try{const parsed=new URL(serverUrl);if(!["https:","http:"].includes(parsed.protocol))throw new Error("protocol");localStorage.setItem("gtf-server",serverUrl)}catch{toast("Render 서버 주소를 https:// 주소로 입력하세요");return}}else localStorage.removeItem("gtf-server");joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
+document.querySelector("#join").addEventListener("click",()=>{applyLocalAppearance();initAudio();audioCtx?.resume();tone(660,.12);playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";serverUrl=document.querySelector("#serverAddress").value.trim().replace(/\/$/,"");if(serverUrl){try{const parsed=new URL(serverUrl);if(!["https:","http:"].includes(parsed.protocol))throw new Error("protocol");localStorage.setItem("gtf-server",serverUrl)}catch{toast("Render 서버 주소를 https:// 주소로 입력하세요");return}}else localStorage.removeItem("gtf-server");joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
 document.querySelector("#missionStart").addEventListener("click",()=>socket?.connected?socket.emit("mission:start"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
 document.querySelector("#missionClaim").addEventListener("click",()=>socket?.connected?socket.emit("mission:claim"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
 document.querySelector("#taxiStart").addEventListener("click",()=>socket?.connected?socket.emit("job:start","taxi"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
