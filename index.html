@@ -45,7 +45,7 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
   <div id="brand" class="panel">G<span>T</span>F <small style="font-size:9px;color:#8ca3bd"> / GRAND CITY</small></div>
   <div id="status" class="panel"><i class="dot" id="dot"></i><span id="connection">서버 연결 대기</span> · <span id="count">1</span>명</div>
   <div id="stats" class="panel">LOCATION<br><strong id="location">DOWNTOWN</strong><br>MODE · <span id="mode">ON FOOT</span><br>SPEED · <span id="speed">0</span> km/h<br>FPS · <span id="fps">--</span></div>
-  <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프/차량 브레이크 · <b>ENTER</b> 채팅</div>
+  <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프/차량 브레이크 · <b>F</b> 상호작용 · <b>ENTER</b> 채팅</div>
   <div id="chat" class="panel"><div id="messages"></div><form id="chatform"><input id="chatinput" maxlength="120" placeholder="도시 채팅..."><button>전송</button></form></div>
   <div id="toast" class="panel"></div>
 </div>
@@ -154,7 +154,32 @@ function makeCar(x,z,color=0xe24d4d){
  g.position.set(x,0,z);scene.add(g);cars.push(g);return g;
 }
 car=makeCar(8,5,0x2f91c9);makeCar(-14,-12,0xd9a23c);makeCar(22,-30,0x8b72c9);
-function nearestCar(){let best=null,dist=5;for(const c of cars){const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
+// Parked police cruiser: visual city-service vehicle, with animated roof beacons.
+const police=makeCar(-24,8,0xe8edf2);police.userData.service=true;
+const policeStripe=new THREE.Mesh(new THREE.BoxGeometry(2.2,.2,2.1),mat(0x172f55,.45,.35));policeStripe.position.set(0,.88,-.05);police.add(policeStripe);
+const beaconRed=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.25),glow(0xff263f));beaconRed.position.set(-.28,1.88,-.15);police.add(beaconRed);
+const beaconBlue=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.25),glow(0x258bff));beaconBlue.position.set(.28,1.88,-.15);police.add(beaconBlue);
+// AI traffic follows marked avenues. These cars are scenery and cannot be entered.
+const traffic=[];
+for(let i=0;i<8;i++){const lane=(i%2?1:-1),z=Math.floor(i/2)*42-63+lane*3.1;const t=makeCar(-180+i*43,z,[0xc94f43,0xd7dce2,0x3e8fc4,0x4d9a72][i%4]);t.userData.traffic=true;t.userData.laneZ=z;t.userData.speed=7+i%4*1.6;t.userData.direction=lane===1?1:-1;t.rotation.y=lane===1?Math.PI/2:-Math.PI/2;traffic.push(t)}
+// Small pedestrian population with simple sidewalk patrol routes.
+const pedestrians=[];
+for(let i=0;i<18;i++){const npc=makeAvatar([0xe0a36b,0x9a8bd8,0x65b7a0,0xd6dce5][i%4]);npc.scale.setScalar(.72);npc.position.set(-34+(i%6)*13,0,-32+Math.floor(i/6)*15);npc.userData.phase=Math.random()*Math.PI*2;npc.userData.originX=npc.position.x;npc.userData.originZ=npc.position.z;scene.add(npc);pedestrians.push(npc)}
+// Interactive gas station and vehicle showroom in the central district.
+const locations=[];
+function makeLocation(name,x,z,color,type){
+ const group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
+ const base=new THREE.Mesh(new THREE.BoxGeometry(15,.35,11),mat(0x59666c));base.position.y=.18;group.add(base);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(13,.35,8),mat(color,.35,.25));roof.position.y=4.1;group.add(roof);
+ for(const sx of [-5.5,5.5])for(const sz of [-3,3]){const col=new THREE.Mesh(new THREE.BoxGeometry(.28,4,.28),mat(0xd9e0e5,.4,.35));col.position.set(sx,2,sz);group.add(col)}
+ const sign=new THREE.Mesh(new THREE.BoxGeometry(7,1.15,.18),glow(color));sign.position.set(0,5.2,-4.05);group.add(sign);
+ if(type==="gas"){for(const px of [-3,3]){const pump=new THREE.Mesh(new THREE.BoxGeometry(1,1.8,.8),mat(0xe9edf0,.3,.2));pump.position.set(px,1.15,0);group.add(pump);const screen=new THREE.Mesh(new THREE.BoxGeometry(.55,.38,.05),glow(0x45d7ff));screen.position.set(px,1.5,.43);group.add(screen)}}
+ else{const glass=new THREE.Mesh(new THREE.BoxGeometry(8,2.1,.15),glassMat);glass.position.set(0,2.1,4.1);group.add(glass)}
+ locations.push({name,x,z,type});
+}
+makeLocation("GTF GAS",27,23,0x22b8a6,"gas");makeLocation("GTF MOTORS",-27,23,0x388be8,"dealer");
+function nearestCar(){let best=null,dist=5;for(const c of cars){if(c.userData.traffic||c.userData.service)continue;const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
+function interact(){if(inCar){toast("차량에서 내린 뒤 이용할 수 있습니다");return}let best=null,dist=12;for(const p of locations){const d=Math.hypot(local.position.x-p.x,local.position.z-p.z);if(d<dist){best=p;dist=d}}if(!best){toast("주변에 이용할 수 있는 시설이 없습니다");return}if(best.type==="gas")toast("GTF GAS · 주유소 준비 중! (연료 시스템 예정)");else toast("GTF MOTORS · 차량 판매점 준비 중! (차량 구매 시스템 예정)")}
 function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;carSpeed=0;document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;carSpeed=0;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
 function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
 function connect(){
@@ -174,7 +199,7 @@ function addMessage(name,text){const el=document.createElement("div");const b=do
 document.querySelector("#chatform").addEventListener("submit",e=>{e.preventDefault();const input=document.querySelector("#chatinput"),v=input.value.trim();if(!v)return;if(socket?.connected)socket.emit("chat:send",v);else addMessage(playerName,v);input.value=""});
 document.querySelector("#join").addEventListener("click",()=>{playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
 document.querySelector("#name").addEventListener("keydown",e=>{if(e.key==="Enter")document.querySelector("#join").click()});
-addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;if(e.key===" "){e.preventDefault();if(onGround&&!inCar){velocityY=8;onGround=false}}if(e.key.toLowerCase()==="e"&&joined)toggleCar();if(e.key==="Enter"&&e.target.tagName!=="INPUT"){e.preventDefault();document.querySelector("#chatinput").focus()}});
+addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;if(e.key===" "){e.preventDefault();if(onGround&&!inCar){velocityY=8;onGround=false}}if(e.key.toLowerCase()==="e"&&joined)toggleCar();if(e.key.toLowerCase()==="f"&&joined)interact();if(e.key==="Enter"&&e.target.tagName!=="INPUT"){e.preventDefault();document.querySelector("#chatinput").focus()}});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 document.querySelectorAll("[data-key]").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
 document.querySelector("#jump").addEventListener("pointerdown",()=>{if(onGround&&!inCar){velocityY=8;onGround=false}});
@@ -202,6 +227,10 @@ function animate(now){
   car.rotation.y=heading;document.querySelector("#speed").textContent=Math.round(Math.abs(carSpeed)*3.6);
  }
  else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));local.position.addScaledVector(dir,forward*speed*dt);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
+ // Ambient city traffic loops along the avenues without entering the pedestrian area.
+ for(const t of traffic){t.position.x+=t.userData.direction*t.userData.speed*dt;if(t.position.x>225)t.position.x=-225;if(t.position.x< -225)t.position.x=225;}
+ // Pedestrians stroll gently around their sidewalk patrol points.
+ for(const npc of pedestrians){const phase=now*.00045+npc.userData.phase;npc.position.x=npc.userData.originX+Math.sin(phase)*3.2;npc.position.z=npc.userData.originZ+Math.cos(phase*.7)*1.8;npc.rotation.y=Math.atan2(Math.cos(phase),-Math.sin(phase));}
  const target=inCar&&car?car.position:local.position;
  const camDir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
  const desired=target.clone().add(new THREE.Vector3(-camDir.x*8,5.2,-camDir.z*8));
