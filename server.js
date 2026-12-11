@@ -110,8 +110,7 @@ io.on("connection", (socket) => {
   socket.emit("friend:self", { code: clientId });
   socket.emit("friend:list", profile.friends.map(id => ({ id, name: profileStore[id]?.playerName || "Player", online: [...profileIds.entries()].some(([sid, pid]) => pid === id && players.has(sid)) })));
   for (const requesterId of profile.friendRequests) {
-    const requesterSocket = [...profileIds.entries()].find(([, pid]) => pid === requesterId)?.[0];
-    if (requesterSocket) io.to(requesterSocket).emit("friend:requestReceived", { id: clientId, name: profile.playerName });
+    socket.emit("friend:requestReceived", { id: requesterId, name: profileStore[requesterId]?.playerName || "Player" });
   }
   sendEconomy(socket, profile);
   socket.broadcast.emit("player:join", player);
