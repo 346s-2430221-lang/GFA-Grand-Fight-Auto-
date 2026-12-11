@@ -77,6 +77,7 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
     <div id="serviceDesc" style="font-size:11px;color:#b9cce0;margin-bottom:6px"></div>
     <div id="gasActions"><button id="refuel">주유하기</button></div>
     <div id="dealerActions"><button id="buyStreet">시티카 구매 · 500G</button><button id="buySport">스포츠카 구매 · 1,500G</button></div>
+    <div id="facilityActions"></div>
     <button id="closeService">닫기</button>
   </div>
 </div>
@@ -303,8 +304,86 @@ function makeLocation(name,x,z,color,type){
  locations.push({name,x,z,type});
 }
 makeLocation("GTF GAS",27,23,0x22b8a6,"gas");makeLocation("GTF MOTORS",-27,23,0x388be8,"dealer");
+// Landmark entrances connect to lightweight, explorable interiors.
+const facilities=[
+ {name:"GTF MEGA MALL",x:21,z:-21,kind:"mall",roomX:520},
+ {name:"GTF GRAND HOTEL",x:-13,z:21,kind:"hotel",roomX:560},
+ {name:"GTF PARKING",x:13,z:21,kind:"parking",roomX:600},
+ {name:"GTF CENTRAL TOWER",x:-21,z:-21,kind:"office",roomX:640},
+ {name:"GTF BUSINESS CENTER",x:-21,z:63,kind:"office",roomX:680},
+ {name:"GTF CITY HALL",x:21,z:63,kind:"office",roomX:720}
+];
+facilities.forEach(p=>locations.push({...p,type:"facility"}));
+const roomGroups=new Map();let activeFacility=null,storedVehicle=null;
+function buildInterior(p){
+ if(roomGroups.has(p.kind))return;
+ const g=new THREE.Group();g.position.set(p.roomX,0,520);scene.add(g);
+ const wall=mat(0x536575,.75,.15),floor=mat(p.kind==="mall"?0x9aa8ad:0x65727d,.8,.08);
+ const add=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o};
+ add(26,.5,24,floor,0,-.25,0);add(26,10,.6,wall,0,5,-12);add(.6,10,24,wall,-13,5,0);add(.6,10,24,wall,13,5,0);add(26,10,.6,wall,0,5,12);
+ add(26,.35,24,mat(0x263643,.7,.2),0,10,0);
+ const label=new THREE.Mesh(new THREE.BoxGeometry(12,1.5,.2),glow(p.kind==="mall"?0xffc45c:p.kind==="hotel"?0xd58bff:p.kind==="parking"?0x55d8b1:0x55b6ee));label.position.set(0,7,-11.55);g.add(label);
+ if(p.kind==="mall"){
+  for(let side of [-1,1])for(let i=0;i<3;i++){const x=side*8,z=-6+i*6;add(5,3,3,mat([0x28a9a0,0x548ee8,0xd66d91][i],.45,.15),x,1.5,z);add(4.2,1.2,.12,glow([0x28d7c5,0x75aaff,0xff8db5][i]),x,3.2,z-1.58)}
+  add(5,.15,5,mat(0xe5e8eb,.3,.3),0,.1,0);
+ }else if(p.kind==="hotel"){
+  add(8,.3,5,mat(0xb6a2a0,.7),-6,.2,1);add(7,1.5,3,mat(0x5c4250,.8),-6,1,1);add(3,.2,3,mat(0xe7d6b4,.8),6,.2,-2);add(2,.5,2,mat(0x8b6b50,.8),6,.55,-2);
+ }else if(p.kind==="parking"){
+  for(let x of [-9,-3,3,9])add(.5,8,.5,mat(0xd1d8dc,.4,.5),x,4,0);
+  for(let z of [-7,0,7])add(24,.25,.25,mat(0xf0cf71,.4,.25),0,1,z);
+  for(let x of [-7,0,7]){add(2,.8,4,mat(0x4d9cae,.4,.35),x,.7,-5);add(2,.8,4,mat(0xb47bd1,.4,.35),x,.7,5)}
+ }else{
+  add(8,4,5,mat(0x40586b,.45,.3),-6,2,-3);add(5,2,2,mat(0x718b9a,.45,.3),6,1,2);
+  for(let x of [-8,0,8])add(.16,6,.16,glow(0x68cfff),x,3,-8);
+ }
+ roomGroups.set(p.kind,g);
+}
+function enterFacility(p){
+ if(activeFacility){toast("이미 실내에 있습니다");return}
+ if(inCar){toast("차량에서 내린 뒤 입장하세요");return}
+ buildInterior(p);activeFacility=p;
+ local.position.set(p.roomX,0,528);heading=0;
+ document.querySelector("#servicePanel").style.display="none";
+ toast(p.name+" 실내에 입장했습니다 · F 키로 나가기");
+}
+function exitFacility(){
+ if(!activeFacility)return;
+ const p=activeFacility;activeFacility=null;
+ local.position.set(p.x,0,p.z+13);
+ toast("도시로 나왔습니다");
+}
 function nearestCar(){let best=null,dist=5;for(const c of cars){if(c.userData.traffic||c.userData.service)continue;const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
-function interact(){if(inCar){toast("차량에서 내린 뒤 이용할 수 있습니다");return}let best=null,dist=12;for(const p of locations){const d=Math.hypot(local.position.x-p.x,local.position.z-p.z);if(d<dist){best=p;dist=d}}if(!best){toast("주변에 이용할 수 있는 시설이 없습니다");return}const panel=document.querySelector("#servicePanel");panel.style.display="block";document.querySelector("#serviceTitle").textContent=best.name;document.querySelector("#serviceDesc").textContent=best.type==="gas"?"연료 1%당 2G · 최대 100%까지 충전":"새 차량을 구매해 도시에서 운전하세요.";document.querySelector("#gasActions").style.display=best.type==="gas"?"block":"none";document.querySelector("#dealerActions").style.display=best.type==="dealer"?"block":"none"}
+function interact(){
+ if(activeFacility){exitFacility();return}
+ if(inCar){toast("차량에서 내린 뒤 이용할 수 있습니다");return}
+ let best=null,dist=12;for(const p of locations){const d=Math.hypot(local.position.x-p.x,local.position.z-p.z);if(d<dist){best=p;dist=d}}
+ if(!best){toast("주변에 이용할 수 있는 시설이 없습니다");return}
+ const panel=document.querySelector("#servicePanel");panel.style.display="block";
+ document.querySelector("#serviceTitle").textContent=best.name;
+ document.querySelector("#gasActions").style.display=best.type==="gas"?"block":"none";
+ document.querySelector("#dealerActions").style.display=best.type==="dealer"?"block":"none";
+ const desc=document.querySelector("#serviceDesc"),actions=document.querySelector("#facilityActions");actions.innerHTML="";
+ if(best.type==="gas")desc.textContent="연료 1%당 2G · 최대 100%까지 충전";
+ else if(best.type==="dealer")desc.textContent="새 차량을 구매해 도시에서 운전하세요.";
+ else{
+  desc.textContent=best.kind==="mall"?"쇼핑몰 내부를 둘러보고 매장을 구경하세요.":best.kind==="hotel"?"호텔 로비와 객실 공간을 둘러보세요.":best.kind==="parking"?"차량 보관 구역을 이용할 수 있습니다.": "업무 공간과 시청 내부를 둘러보세요.";
+  const enter=document.createElement("button");enter.textContent="실내 입장하기";enter.onclick=()=>enterFacility(best);actions.appendChild(enter);
+  if(best.kind==="parking"){
+   const park=document.createElement("button");park.textContent="근처 차량 보관";park.onclick=()=>{
+    if(!inCar||!car){toast("차량에 탑승한 상태로 주차장에 와주세요");return}
+    if(storedVehicle){toast("이미 보관된 차량이 있습니다");return}
+    storedVehicle=car;car.visible=false;car=null;inCar=false;carSpeed=0;local.visible=true;
+    document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";
+    toast("차량을 임시 보관했습니다");panel.style.display="none";
+   };actions.appendChild(park);
+   const retrieve=document.createElement("button");retrieve.textContent="보관 차량 꺼내기";retrieve.onclick=()=>{
+    if(!storedVehicle){toast("보관된 차량이 없습니다");return}
+    storedVehicle.visible=true;storedVehicle.position.set(best.x+5,0,best.z+8);storedVehicle.rotation.y=0;
+    storedVehicle=null;toast("차량을 출고했습니다");panel.style.display="none";
+   };actions.appendChild(retrieve);
+  }
+ }
+}
 function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;carSpeed=0;document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;carSpeed=0;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
 function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
 function connect(){
