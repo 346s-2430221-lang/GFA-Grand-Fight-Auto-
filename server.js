@@ -31,6 +31,9 @@ const makeProfile = (saved = {}) => ({
   vehicles: Array.isArray(saved.vehicles) ? [...new Set(saved.vehicles.filter(id => ["starter", "street", "sport"].includes(id)))].slice(0, 20) : ["starter"],
   inventory: Array.isArray(saved.inventory) ? saved.inventory.filter(item => item && ["snack", "drink", "outfit"].includes(item.id)).slice(0, 100).map(item => ({ id: item.id, label: String(item.label || item.id).slice(0, 24), count: clamp(item.count, 0, 999) })) : [],
   hotelStays: clamp(saved.hotelStays ?? 0, 0, 1000000),
+  coffeeCount: clamp(saved.coffeeCount ?? 0, 0, 1000000),
+  arcadeBest: clamp(saved.arcadeBest ?? 0, 0, 100000),
+  arcadePlays: clamp(saved.arcadePlays ?? 0, 0, 1000000),
   mission: saved.mission && typeof saved.mission === "object" ? saved.mission : null,
   job: saved.job && typeof saved.job === "object" ? saved.job : null,
   friends: Array.isArray(saved.friends) ? [...new Set(saved.friends.filter(id => typeof id === "string" && id.length >= 12 && id.length <= 64))].slice(0, 100) : [],
@@ -106,7 +109,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sendEconomy = (socket, profile) => socket.emit("economy:update", {
   cash: profile.cash, fuel: Math.round(profile.fuel * 10) / 10,
   vehicles: [...profile.vehicles], inventory: profile.inventory.map(item => ({ ...item })),
-  hotelStays: profile.hotelStays, mission: profile.mission, job: profile.job
+  hotelStays: profile.hotelStays, coffeeCount: profile.coffeeCount, arcadeBest: profile.arcadeBest, arcadePlays: profile.arcadePlays, mission: profile.mission, job: profile.job
 });
 const persistSocketProfile = (socketId) => {
   const clientId = profileIds.get(socketId), profile = profiles.get(socketId);
@@ -114,6 +117,7 @@ const persistSocketProfile = (socketId) => {
   profileStore[clientId] = {
     cash: profile.cash, fuel: profile.fuel, vehicles: profile.vehicles,
     inventory: profile.inventory, hotelStays: profile.hotelStays,
+    coffeeCount: profile.coffeeCount, arcadeBest: profile.arcadeBest, arcadePlays: profile.arcadePlays,
     mission: profile.mission, job: profile.job,
     friends: profile.friends, friendRequests: profile.friendRequests,
     playerName: profile.playerName
@@ -202,6 +206,31 @@ io.on("connection", (socket) => {
     persistSocketProfile(socket.id);
     sendEconomy(socket, account);
     socket.emit("economy:notice", item.label + " 구매 완료! 소지품에 추가됐습니다.");
+  });
+
+  socket.on("city:activity", (data = {}) => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account || !data || typeof data !== "object") return;
+    if (data.type === "coffee") {
+      if (distance(p, { x: 63, z: -21 }) > 20) return socket.emit("economy:notice", "GTF CITY CAFE 안에서만 커피 기록을 남길 수 있습니다.");
+      account.coffeeCount = Math.min(1000000, account.coffeeCount + 1);
+      persistSocketProfile(socket.id);
+      sendEconomy(socket, account);
+      socket.emit("economy:notice", "커피를 즐겼습니다! 카페 이용 기록이 저장됐어요. ☕");
+      return;
+    }
+    if (data.type === "arcade") {
+      if (distance(p, { x: 63, z: 63 }) > 22) return socket.emit("economy:notice", "GTF ARCADE 근처에서만 점수를 저장할 수 있습니다.");
+      const now = Date.now();
+      if (socket.data.lastArcadeSaveAt && now - socket.data.lastArcadeSaveAt < 12000) return socket.emit("economy:notice", "아케이드 기록 저장 대기 중입니다.");
+      socket.data.lastArcadeSaveAt = now;
+      const score = clamp(data.score, 0, 5000);
+      account.arcadePlays = Math.min(1000000, account.arcadePlays + 1);
+      account.arcadeBest = Math.max(account.arcadeBest, score);
+      persistSocketProfile(socket.id);
+      sendEconomy(socket, account);
+      socket.emit("economy:notice", "아케이드 기록 저장 완료! 최고 점수: " + account.arcadeBest + "점");
+    }
   });
 
   socket.on("hotel:stay", () => {
