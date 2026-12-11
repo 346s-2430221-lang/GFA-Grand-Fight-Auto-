@@ -315,6 +315,7 @@ for(let gx=-5;gx<5;gx++)for(let gz=-5;gz<5;gz++){
  createLandmark(21,63,13,14,32,"GTF CITY HALL",0xe7c46d,"mall");
  createLandmark(63,-21,17,15,16,"GTF CITY CAFE",0xf0a56b,"cafe");
  createLandmark(63,63,18,16,18,"GTF ARCADE",0xd66dff,"arcade");
+ createLandmark(105,21,16,14,12,"MY CITY HOME",0x5bb8d6,"hotel");
 
 for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){if(Math.random()>.35)continue;const x=i*42+8,z=j*42+8;for(let k=-1;k<=1;k++){box(.13,.02,1.2,lineMat,x+k*2,.13,z,false)}}
 
@@ -470,7 +471,7 @@ const facilities=[
 facilities.forEach(p=>locations.push({...p,type:"facility"}));
 const roomGroups=new Map();let activeFacility=null,storedVehicle=null;
 function buildInterior(p){
- if(roomGroups.has(p.kind))return;
+ if(roomGroups.has(p.kind)){if(p.kind!=="home")return;scene.remove(roomGroups.get(p.kind));roomGroups.delete(p.kind)}
  const g=new THREE.Group();g.position.set(p.roomX,0,520);scene.add(g);
  const wall=mat(0x536575,.75,.15),floor=mat(p.kind==="mall"?0x9aa8ad:0x65727d,.8,.08);
  const add=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o};
