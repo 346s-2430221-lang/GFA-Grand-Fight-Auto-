@@ -291,7 +291,6 @@ function setPartyTag(g,label){
  ctx.fillStyle="#76e5ff";ctx.font="bold 48px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,256,65);
  sprite.material.map.needsUpdate=true;sprite.visible=true;
 }
-const local=makeAvatar(0x42d9ff);scene.add(local);local.position.set(0,0,0);
 function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player";if(partyMemberIds.has(p.id)){const member=currentParty?.members.find(m=>m.id===p.id);setPartyTag(g,(member?.leader?"★ ":"")+(member?.name||p.name||"파티원"))}}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
