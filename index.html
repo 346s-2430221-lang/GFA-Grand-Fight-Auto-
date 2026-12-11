@@ -49,7 +49,7 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
 <div id="game"></div>
 <div id="hud">
   <div id="brand" class="panel">G<span>T</span>F <small style="font-size:9px;color:#8ca3bd"> / GRAND CITY</small></div>
-  <div id="status" class="panel"><i class="dot" id="dot"></i><span id="connection">서버 연결 대기</span> · <span id="count">1</span>명</div>
+  <div id="status" class="panel"><i class="dot" id="dot"></i><span id="connection">서버 연결 대기</span> · <span id="count">1</span>명 <button id="soundToggle" style="pointer-events:auto;padding:4px 7px;margin-left:6px;font-size:10px">🔊 사운드 ON</button></div>
   <div id="stats" class="panel">LOCATION<br><strong id="location">DOWNTOWN</strong><br>MODE · <span id="mode">ON FOOT</span><br>SPEED · <span id="speed">0</span> km/h<br>FPS · <span id="fps">--</span></div>
   <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프/차량 브레이크 · <b>F</b> 상호작용 · <b>ENTER</b> 채팅</div>
   <div id="chat" class="panel">
@@ -445,8 +445,56 @@ function interact(){
   }
  }
 }
-function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;carSpeed=0;document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;carSpeed=0;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
-function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
+function toggleCar(){tone(inCar?330:520,.12);if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;carSpeed=0;document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;carSpeed=0;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
+function toast(t){tone(740,.055);const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
+// Procedural audio: generated locally with Web Audio; no external sound files.
+let audioCtx=null,masterGain=null,ambientGain=null,engineGain=null,engineOsc=null,engineOsc2=null;
+let soundEnabled=true,footstepClock=0,audioReady=false;
+function initAudio(){
+ if(audioReady)return;
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ audioCtx=new AC();masterGain=audioCtx.createGain();masterGain.gain.value=soundEnabled?.55:0;masterGain.connect(audioCtx.destination);
+ ambientGain=audioCtx.createGain();ambientGain.gain.value=.045;ambientGain.connect(masterGain);
+ // Soft filtered city-air bed, synthesized from looping noise.
+ const length=audioCtx.sampleRate*2,buffer=audioCtx.createBuffer(1,length,audioCtx.sampleRate),data=buffer.getChannelData(0);
+ for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*.22;
+ const noise=audioCtx.createBufferSource();noise.buffer=buffer;noise.loop=true;
+ const filter=audioCtx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=420;
+ noise.connect(filter);filter.connect(ambientGain);noise.start();
+ engineGain=audioCtx.createGain();engineGain.gain.value=0;engineGain.connect(masterGain);
+ engineOsc=audioCtx.createOscillator();engineOsc.type="sawtooth";engineOsc.frequency.value=48;engineOsc.connect(engineGain);engineOsc.start();
+ engineOsc2=audioCtx.createOscillator();engineOsc2.type="sine";engineOsc2.frequency.value=96;
+ const engineMix=audioCtx.createGain();engineMix.gain.value=.28;engineOsc2.connect(engineMix);engineMix.connect(engineGain);engineOsc2.start();
+ audioReady=true;
+}
+function setSound(on){
+ soundEnabled=on;
+ if(audioCtx&&masterGain)masterGain.gain.setTargetAtTime(on?.55:0,audioCtx.currentTime,.08);
+ const b=document.querySelector("#soundToggle");if(b)b.textContent=on?"🔊 사운드 ON":"🔇 사운드 OFF";
+}
+function tone(freq=520,duration=.08,type="sine",volume=.08){
+ if(!soundEnabled||!audioCtx)return;
+ const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+ gain.gain.setValueAtTime(volume,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);
+ osc.connect(gain);gain.connect(masterGain);osc.start();osc.stop(audioCtx.currentTime+duration);
+}
+function footstep(){
+ if(!soundEnabled||!audioCtx)return;
+ const length=Math.floor(audioCtx.sampleRate*.075),buffer=audioCtx.createBuffer(1,length,audioCtx.sampleRate),data=buffer.getChannelData(0);
+ for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*(1-i/length);
+ const src=audioCtx.createBufferSource(),filter=audioCtx.createBiquadFilter(),gain=audioCtx.createGain();
+ src.buffer=buffer;filter.type="lowpass";filter.frequency.value=210;gain.gain.value=.22;
+ src.connect(filter);filter.connect(gain);gain.connect(masterGain);src.start();
+}
+function updateAudio(dt,moving){
+ if(!audioReady||!audioCtx)return;
+ const speed=Math.abs(carSpeed||0);
+ const target=inCar?Math.min(.16,.025+speed*.004):0;
+ engineGain.gain.setTargetAtTime(soundEnabled?target:0,audioCtx.currentTime,.12);
+ engineOsc.frequency.setTargetAtTime(42+speed*3.2,audioCtx.currentTime,.1);
+ engineOsc2.frequency.setTargetAtTime(84+speed*6.4,audioCtx.currentTime,.1);
+ if(!inCar&&moving){footstepClock+=dt;if(footstepClock>.43){footstepClock=0;footstep()}}else footstepClock=0;
+}
 function connect(){
  if(!serverUrl){document.querySelector("#connection").textContent="로컬 프리뷰";document.querySelector("#dot").style.background="#ffb84d";return}
  socket=io(serverUrl,{transports:["websocket","polling"],auth:{playerId}});
@@ -555,7 +603,8 @@ document.querySelector("#addFriend").addEventListener("click",()=>{
  else toast("온라인 서버에 연결해 주세요");
 });
 document.querySelector("#chatform").addEventListener("submit",e=>{e.preventDefault();const input=document.querySelector("#chatinput"),v=input.value.trim();if(!v)return;if(socket?.connected)socket.emit("chat:send",v);else addMessage(playerName,v);input.value=""});
-document.querySelector("#join").addEventListener("click",()=>{playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";serverUrl=document.querySelector("#serverAddress").value.trim().replace(/\/$/,"");if(serverUrl){try{const parsed=new URL(serverUrl);if(!["https:","http:"].includes(parsed.protocol))throw new Error("protocol");localStorage.setItem("gtf-server",serverUrl)}catch{toast("Render 서버 주소를 https:// 주소로 입력하세요");return}}else localStorage.removeItem("gtf-server");joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
+document.querySelector("#soundToggle").addEventListener("click",()=>{initAudio();if(audioCtx?.state==="suspended")audioCtx.resume();setSound(!soundEnabled);tone(620,.07)});
+document.querySelector("#join").addEventListener("click",()=>{initAudio();audioCtx?.resume();tone(660,.12);playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";serverUrl=document.querySelector("#serverAddress").value.trim().replace(/\/$/,"");if(serverUrl){try{const parsed=new URL(serverUrl);if(!["https:","http:"].includes(parsed.protocol))throw new Error("protocol");localStorage.setItem("gtf-server",serverUrl)}catch{toast("Render 서버 주소를 https:// 주소로 입력하세요");return}}else localStorage.removeItem("gtf-server");joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
 document.querySelector("#missionStart").addEventListener("click",()=>socket?.connected?socket.emit("mission:start"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
 document.querySelector("#missionClaim").addEventListener("click",()=>socket?.connected?socket.emit("mission:claim"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
 document.querySelector("#taxiStart").addEventListener("click",()=>socket?.connected?socket.emit("job:start","taxi"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
@@ -582,6 +631,7 @@ function animate(now){
  requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;frames++;fpsTime+=dt;if(fpsTime>1){document.querySelector("#fps").textContent=Math.round(frames/fpsTime);frames=0;fpsTime=0}
  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
  const speed=keys.shift?15:8;
+ updateAudio(dt,!!(forward||side));
  if(inCar&&car){
   const throttle=economy.fuel<=0?0:(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
   if(keys.space||((carSpeed>0&&throttle<0)||(carSpeed<0&&throttle>0))){carSpeed*=Math.max(0,1-4.8*dt);if(keys.space)carSpeed*=Math.max(0,1-5.5*dt)}
