@@ -36,6 +36,12 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
 .pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}
 .actions{position:absolute;right:18px;bottom:4px;display:flex;gap:8px}.actions button{width:62px;height:62px;border-radius:50%}
 #toast{position:absolute;top:70px;left:50%;transform:translateX(-50%);padding:8px 12px;color:#dff8ff;font-size:12px;opacity:0;transition:opacity .2s}
+#economyPanel{position:absolute;right:16px;top:70px;width:220px;padding:11px 12px;font-size:12px;line-height:1.7;pointer-events:auto}
+#economyPanel strong{color:#fff;font-size:15px}#economyPanel button,#servicePanel button{padding:7px 9px;font-size:11px;margin:3px 2px}
+#missionText{color:#b9cce0;font-size:11px}
+#servicePanel{display:none;position:absolute;left:50%;bottom:100px;transform:translateX(-50%);width:min(300px,calc(100vw - 30px));padding:12px;pointer-events:auto;text-align:center}
+#serviceTitle{font-weight:800;margin-bottom:6px}
+@media(max-width:700px){#economyPanel{top:112px;right:10px;width:174px;padding:8px;font-size:10px}#economyPanel strong{font-size:13px}#missionText{font-size:10px}#servicePanel{bottom:155px}}
 @media(max-width:700px){#mobile{display:block}#help{display:none}#chat{width:44vw;bottom:150px}#messages{height:76px}#stats{top:68px}#brand{font-size:15px}}
 </style>
 </head>
@@ -48,6 +54,22 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
   <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프/차량 브레이크 · <b>F</b> 상호작용 · <b>ENTER</b> 채팅</div>
   <div id="chat" class="panel"><div id="messages"></div><form id="chatform"><input id="chatinput" maxlength="120" placeholder="도시 채팅..."><button>전송</button></form></div>
   <div id="toast" class="panel"></div>
+  <div id="economyPanel" class="panel">
+    CASH · <strong id="cash">1,200G</strong><br>
+    FUEL · <strong id="fuel">100%</strong>
+    <div style="border-top:1px solid #ffffff20;margin:6px 0"></div>
+    <b>시티 투어 임무</b>
+    <div id="missionText">도시를 탐험하고 보상을 받으세요.</div>
+    <button id="missionStart">임무 시작</button>
+    <button id="missionClaim" style="display:none">임무 완료</button>
+  </div>
+  <div id="servicePanel" class="panel">
+    <div id="serviceTitle">GTF 서비스</div>
+    <div id="serviceDesc" style="font-size:11px;color:#b9cce0;margin-bottom:6px"></div>
+    <div id="gasActions"><button id="refuel">주유하기</button></div>
+    <div id="dealerActions"><button id="buyStreet">시티카 구매 · 500G</button><button id="buySport">스포츠카 구매 · 1,500G</button></div>
+    <button id="closeService">닫기</button>
+  </div>
 </div>
 <div id="mobile">
  <div class="pad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
@@ -132,6 +154,8 @@ const remote=new Map();
 function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player"}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
+let economy={cash:1200,fuel:100,vehicles:["starter"],mission:null};
+const spawnedOwned=new Set(["starter"]);
 const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;
 const cars=[];let carSpeed=0;
 function makeCar(x,z,color=0xe24d4d){
@@ -179,7 +203,7 @@ function makeLocation(name,x,z,color,type){
 }
 makeLocation("GTF GAS",27,23,0x22b8a6,"gas");makeLocation("GTF MOTORS",-27,23,0x388be8,"dealer");
 function nearestCar(){let best=null,dist=5;for(const c of cars){if(c.userData.traffic||c.userData.service)continue;const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
-function interact(){if(inCar){toast("차량에서 내린 뒤 이용할 수 있습니다");return}let best=null,dist=12;for(const p of locations){const d=Math.hypot(local.position.x-p.x,local.position.z-p.z);if(d<dist){best=p;dist=d}}if(!best){toast("주변에 이용할 수 있는 시설이 없습니다");return}if(best.type==="gas")toast("GTF GAS · 주유소 준비 중! (연료 시스템 예정)");else toast("GTF MOTORS · 차량 판매점 준비 중! (차량 구매 시스템 예정)")}
+function interact(){if(inCar){toast("차량에서 내린 뒤 이용할 수 있습니다");return}let best=null,dist=12;for(const p of locations){const d=Math.hypot(local.position.x-p.x,local.position.z-p.z);if(d<dist){best=p;dist=d}}if(!best){toast("주변에 이용할 수 있는 시설이 없습니다");return}const panel=document.querySelector("#servicePanel");panel.style.display="block";document.querySelector("#serviceTitle").textContent=best.name;document.querySelector("#serviceDesc").textContent=best.type==="gas"?"연료 1%당 2G · 최대 100%까지 충전":"새 차량을 구매해 도시에서 운전하세요.";document.querySelector("#gasActions").style.display=best.type==="gas"?"block":"none";document.querySelector("#dealerActions").style.display=best.type==="dealer"?"block":"none"}
 function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;carSpeed=0;document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;carSpeed=0;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
 function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
 function connect(){
@@ -192,12 +216,22 @@ function connect(){
  socket.on("player:update",addRemote);
  socket.on("player:leave",id=>{removeRemote(id);updateCount()});
  socket.on("chat:message",m=>addMessage(m.name,m.text));
+ socket.on("economy:update",renderEconomy);
+ socket.on("economy:notice",toast);
 }
 function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar}}
 function updateCount(){document.querySelector("#count").textContent=remote.size+1}
+function renderEconomy(data){economy={...economy,...data};document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const m=economy.mission;document.querySelector("#missionText").textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance()}
+function updateMissionDistance(){const m=economy.mission;if(!m){document.querySelector("#missionClaim").style.display="none";return}const target=inCar&&car?car.position:local.position;const d=Math.hypot(target.x-m.target.x,target.z-m.target.z);document.querySelector("#missionClaim").style.display=d<=14?"inline-block":"none"}
 function addMessage(name,text){const el=document.createElement("div");const b=document.createElement("b");b.textContent=name+": ";el.append(b,document.createTextNode(text));const box=document.querySelector("#messages");box.append(el);box.scrollTop=box.scrollHeight;while(box.children.length>30)box.firstChild.remove()}
 document.querySelector("#chatform").addEventListener("submit",e=>{e.preventDefault();const input=document.querySelector("#chatinput"),v=input.value.trim();if(!v)return;if(socket?.connected)socket.emit("chat:send",v);else addMessage(playerName,v);input.value=""});
 document.querySelector("#join").addEventListener("click",()=>{playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
+document.querySelector("#missionStart").addEventListener("click",()=>socket?.connected?socket.emit("mission:start"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
+document.querySelector("#missionClaim").addEventListener("click",()=>socket?.connected?socket.emit("mission:claim"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
+document.querySelector("#refuel").addEventListener("click",()=>socket?.connected?socket.emit("economy:refuel"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
+document.querySelector("#buyStreet").addEventListener("click",()=>socket?.connected?socket.emit("economy:buy","street"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
+document.querySelector("#buySport").addEventListener("click",()=>socket?.connected?socket.emit("economy:buy","sport"):toast("온라인 서버 연결 후 이용할 수 있습니다"));
+document.querySelector("#closeService").addEventListener("click",()=>document.querySelector("#servicePanel").style.display="none");
 document.querySelector("#name").addEventListener("keydown",e=>{if(e.key==="Enter")document.querySelector("#join").click()});
 addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;if(e.key===" "){e.preventDefault();if(onGround&&!inCar){velocityY=8;onGround=false}}if(e.key.toLowerCase()==="e"&&joined)toggleCar();if(e.key.toLowerCase()==="f"&&joined)interact();if(e.key==="Enter"&&e.target.tagName!=="INPUT"){e.preventDefault();document.querySelector("#chatinput").focus()}});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
@@ -214,7 +248,7 @@ function animate(now){
  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
  const speed=keys.shift?15:8;
  if(inCar&&car){
-  const throttle=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  const throttle=economy.fuel<=0?0:(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
   if(keys.space||((carSpeed>0&&throttle<0)||(carSpeed<0&&throttle>0))){carSpeed*=Math.max(0,1-4.8*dt);if(keys.space)carSpeed*=Math.max(0,1-5.5*dt)}
   else carSpeed+=throttle*(keys.shift?23:16)*dt;
   carSpeed=Math.max(-9,Math.min(keys.shift?31:23,carSpeed));
@@ -232,6 +266,7 @@ function animate(now){
  for(const t of traffic){t.position.x+=t.userData.direction*t.userData.speed*dt;if(t.position.x>225)t.position.x=-225;if(t.position.x< -225)t.position.x=225;}
  // Pedestrians stroll gently around their sidewalk patrol points.
  for(const npc of pedestrians){const phase=now*.00045+npc.userData.phase;npc.position.x=npc.userData.originX+Math.sin(phase)*3.2;npc.position.z=npc.userData.originZ+Math.cos(phase*.7)*1.8;npc.rotation.y=Math.atan2(Math.cos(phase),-Math.sin(phase));}
+ updateMissionDistance();
  const target=inCar&&car?car.position:local.position;
  const camDir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
  const desired=target.clone().add(new THREE.Vector3(-camDir.x*8,5.2,-camDir.z*8));
