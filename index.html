@@ -212,6 +212,23 @@ function createCityBuilding(cx,cz,w,d,h,style){
  }
  // Roof equipment, parapets and occasional rooftop signs.
  const roof=box(w+.35,.35,d+.35,roofMats[Math.floor(Math.random()*roofMats.length)],cx,h+.12,cz,false);
+ // Rooftop AC units, exhaust vents and antennae enrich the skyline.
+ const roofY=h+.38,ventCount=h>30?2:1;
+ for(let v=0;v<ventCount;v++){
+  const vx=cx+(Math.random()-.5)*Math.max(2,w-3),vz=cz+(Math.random()-.5)*Math.max(2,d-3);
+  box(1.35,.85,1.05,roofMats[0],vx,roofY+.42,vz,false);
+  box(.82,.42,.035,mat(0x182832,.6,.4),vx,roofY+.48,vz+.54,false);
+  if(Math.random()>.55){const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,1.5,8),mat(0x7d8d96,.55,.5));pipe.position.set(vx+.6,roofY+.95,vz-.35);scene.add(pipe)}
+ }
+ if(h>28){
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,Math.min(5,h*.09),8),mat(0x8999a2,.45,.6));
+  mast.position.set(cx+w*.28,roofY+2,cz-d*.22);scene.add(mast);
+  const beacon=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),glow(0xff654f));
+  beacon.position.set(cx+w*.28,roofY+Math.min(5,h*.09),cz-d*.22);scene.add(beacon);
+ }
+ // Facade corner pillars and a small entrance canopy.
+ for(const side of [-1,1])box(.24,Math.max(3,h-groundH),.22,roofMats[1],cx+side*(w/2-.22),groundH+(h-groundH)/2,frontZ-.08,false);
+ box(Math.min(w*.55,5),.18,.85,roofMats[1],cx,3.05,frontZ-.48,false);
  if(h>24){
   const unitCount=h>48?3:1;
   for(let k=0;k<unitCount;k++){
@@ -320,6 +337,12 @@ function makeAvatar(color=0x42d9ff){
  const legR=new THREE.Group();legR.position.set(.2,.83,0);g.add(legR);
  part(new THREE.CapsuleGeometry(.14,.48,4,8),pants,0,-.27,0,legR);
  part(new THREE.BoxGeometry(.3,.16,.48),shoe,0,-.58,.09,legR);
+ const collar=part(new THREE.BoxGeometry(.48,.16,.16),dark,0,1.65,.08);
+ const belt=part(new THREE.BoxGeometry(.66,.12,.42),dark,0,.96,0);
+ const soleL=part(new THREE.BoxGeometry(.32,.07,.5),mat(0x05090e,.5),-.2,.18,.1);
+ const soleR=part(new THREE.BoxGeometry(.32,.07,.5),mat(0x05090e,.5),.2,.18,.1);
+ const shoulderL=part(new THREE.SphereGeometry(.19,10,8),shirt,-.43,1.48,0);
+ const shoulderR=part(new THREE.SphereGeometry(.19,10,8),shirt,.43,1.48,0);
  const backpack=part(new THREE.BoxGeometry(.48,.55,.22),dark,0,1.25,-.39);
  backpack.rotation.x=-.08;
  g.userData.rig={armL,armR,legL,legR,head,torso};
@@ -772,8 +795,21 @@ function animate(now){
  }
  else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));const dashBoost=dashTimer>0?2.8:1;dashTimer=Math.max(0,dashTimer-dt);const move=forward*speed*dt*dashBoost;moveOnGround(dir.x*move,dir.z*move);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
  const walking=!inCar&&Math.abs(forward)+Math.abs(side)>.05;
+ const sprinting=walking&&!!keys.shift;
+ const jumping=!inCar&&local.position.y>.12;
  const rig=local.userData.rig;
- if(rig){local.userData.walkPhase=(local.userData.walkPhase||0)+(walking?dt*10:dt*2);const swing=walking?Math.sin(local.userData.walkPhase)*.62:Math.sin(now*.0015)*.025;rig.armL.rotation.x=swing;rig.armR.rotation.x=-swing;rig.legL.rotation.x=-swing;rig.legR.rotation.x=swing;rig.torso.rotation.z=walking?side*.06:0;}
+ if(rig){
+  const phaseSpeed=sprinting?15:9.5;
+  local.userData.walkPhase=(local.userData.walkPhase||0)+(walking?dt*phaseSpeed:dt*2);
+  const swing=walking?Math.sin(local.userData.walkPhase)*(sprinting?.82:.56):Math.sin(now*.0015)*.018;
+  rig.armL.rotation.x=jumping?-.95:swing;
+  rig.armR.rotation.x=jumping?-.95:-swing;
+  rig.legL.rotation.x=jumping?-.75:-swing;
+  rig.legR.rotation.x=jumping?-.75:swing;
+  rig.torso.rotation.z=walking?side*.055:0;
+  rig.torso.rotation.x=jumping?-.12:(sprinting?-.08:0);
+  rig.head.rotation.x=jumping?.08:0;
+ }
  // Ambient city traffic loops along the avenues without entering the pedestrian area.
  for(const t of traffic){t.position.x+=t.userData.direction*t.userData.speed*dt;if(t.position.x>225)t.position.x=-225;if(t.position.x< -225)t.position.x=225;}
  // Pedestrians stroll gently around their sidewalk patrol points.
