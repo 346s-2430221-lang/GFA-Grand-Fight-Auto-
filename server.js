@@ -325,4 +325,4 @@ const shutdown = () => {
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
-server.listen(PORT, () => console.log("GTF server listening on " + PORT));
+server.listen(PORT, "0.0.0.0", () => console.log("GTF server listening on " + PORT));
