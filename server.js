@@ -31,6 +31,8 @@ const makeProfile = (saved = {}) => ({
   vehicles: Array.isArray(saved.vehicles) ? [...new Set(saved.vehicles.filter(id => ["starter", "street", "sport"].includes(id)))].slice(0, 20) : ["starter"],
   inventory: Array.isArray(saved.inventory) ? saved.inventory.filter(item => item && ["snack", "drink", "outfit"].includes(item.id)).slice(0, 100).map(item => ({ id: item.id, label: String(item.label || item.id).slice(0, 24), count: clamp(item.count, 0, 999) })) : [],
   hotelStays: clamp(saved.hotelStays ?? 0, 0, 1000000),
+  houseOwned: Boolean(saved.houseOwned),
+  houseStyle: ["modern", "cozy", "neon"].includes(saved.houseStyle) ? saved.houseStyle : "modern",
   coffeeCount: clamp(saved.coffeeCount ?? 0, 0, 1000000),
   arcadeBest: clamp(saved.arcadeBest ?? 0, 0, 100000),
   arcadePlays: clamp(saved.arcadePlays ?? 0, 0, 1000000),
@@ -244,6 +246,27 @@ io.on("connection", (socket) => {
       sendEconomy(socket, account);
       socket.emit("economy:notice", "아케이드 기록 저장 완료! 최고 점수: " + account.arcadeBest + "점");
     }
+  });
+
+  socket.on("house:buy", () => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account || distance(p, { x: 21, z: 63 }) > 22) return socket.emit("economy:notice", "시청 부동산 창구 근처에서만 집을 구매할 수 있습니다.");
+    if (account.houseOwned) return socket.emit("economy:notice", "이미 개인 주택을 소유하고 있습니다.");
+    const price = 900;
+    if (account.cash < price) return socket.emit("economy:notice", "집 구매에는 900G가 필요합니다.");
+    account.cash -= price; account.houseOwned = true; account.houseStyle = "modern";
+    persistSocketProfile(socket.id); sendEconomy(socket, account);
+    socket.emit("economy:notice", "축하합니다! 개인 주택을 구매했습니다. 🏠");
+  });
+  socket.on("house:decorate", (style) => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account || !account.houseOwned) return socket.emit("economy:notice", "먼저 개인 주택을 구매하세요.");
+    if (distance(p, { x: 105, z: 21 }) > 24) return socket.emit("economy:notice", "집 근처에서만 인테리어를 변경할 수 있습니다.");
+    if (!["modern", "cozy", "neon"].includes(style)) return;
+    if (account.cash < 100) return socket.emit("economy:notice", "인테리어 변경에는 100G가 필요합니다.");
+    account.cash -= 100; account.houseStyle = style;
+    persistSocketProfile(socket.id); sendEconomy(socket, account);
+    socket.emit("economy:notice", "집 인테리어를 변경했습니다!");
   });
 
   socket.on("hotel:stay", () => {
