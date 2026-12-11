@@ -121,7 +121,7 @@ const root=document.querySelector("#game");
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b8d3);scene.fog=new THREE.Fog(0x91b8d3,100,440);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,900);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
-renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:2));renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.5:2));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor(0x91b8d3,1);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 root.appendChild(renderer.domElement);
@@ -160,6 +160,26 @@ for(let x=-210;x<=210;x+=42)for(let z=-210;z<=210;z+=42){
 const buildingMats=[0x667987,0x8a9aa0,0x455d70,0x9b8e80,0x52636b,0x777e91,0x596b82,0x8a776b].map(c=>mat(c,.72,.12));
 const windowMats=[mat(0x263d4d,.3,.35),mat(0xf2dba0,.35,.1),mat(0x8fc7d8,.3,.2)];
 const solidBlocks=[];
+function collidesWithBuilding(x,z,radius=.58){
+ for(const b of solidBlocks){
+  const nx=Math.max(b.x-b.w/2,Math.min(x,b.x+b.w/2));
+  const nz=Math.max(b.z-b.d/2,Math.min(z,b.z+b.d/2));
+  const dx=x-nx,dz=z-nz;
+  if(dx*dx+dz*dz<radius*radius)return true;
+ }
+ return false;
+}
+function moveOnGround(dx,dz){
+ if(activeFacility){
+  const nx=THREE.MathUtils.clamp(local.position.x+dx,-11.15,11.15);
+  const nz=THREE.MathUtils.clamp(local.position.z+dz,-10.15,10.15);
+  local.position.x=nx;local.position.z=nz;return;
+ }
+ const x=local.position.x,z=local.position.z;
+ const nextX=x+dx,nextZ=z+dz;
+ if(!collidesWithBuilding(nextX,z,.62))local.position.x=nextX;
+ if(!collidesWithBuilding(local.position.x,nextZ,.62))local.position.z=nextZ;
+}
 const roofMats=[mat(0x263746,.65,.25),mat(0x65747d,.65,.25),mat(0x3b4b58,.6,.3)];
 const shopColors=[0x22b8a6,0xe3a33d,0x548ee8,0xd66d91,0x8c79d8];
 function createCityBuilding(cx,cz,w,d,h,style){
@@ -276,9 +296,34 @@ for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){if(Math.random()>.35)continue;const
 
 // Player avatars
 function makeAvatar(color=0x42d9ff){
- const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1.05,5,9),mat(color,.45,.1));body.position.y=1.15;body.castShadow=true;g.add(body);
- const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0xe0b99b,.65));head.position.y=2.05;head.castShadow=true;g.add(head);
- const jacket=new THREE.Mesh(new THREE.BoxGeometry(1.25,.35,.68),mat(0x172b42));jacket.position.y=1.35;g.add(jacket);
+ const g=new THREE.Group();
+ const skin=mat(0xe6b995,.72),shirt=mat(color,.48,.08),dark=mat(0x172638,.72),pants=mat(0x25364a,.82),shoe=mat(0x101820,.45,.18);
+ const part=(geometry,material,x,y,z,parent=g)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh};
+ part(new THREE.CylinderGeometry(.13,.14,.22,10),skin,0,1.68,0);
+ const torso=part(new THREE.CapsuleGeometry(.39,.62,5,10),shirt,0,1.28,0);
+ part(new THREE.BoxGeometry(.16,.12,.12),dark,0,1.5,.365);
+ const head=part(new THREE.SphereGeometry(.34,20,16),skin,0,2.08,0);
+ const hair=part(new THREE.SphereGeometry(.355,16,12,0,Math.PI*2,0,Math.PI*.55),dark,0,2.17,-.025);
+ part(new THREE.BoxGeometry(.19,.08,.08),dark,0,2.31,.22);
+ const eyeMat=mat(0x17202a,.35);
+ part(new THREE.SphereGeometry(.035,8,8),eyeMat,-.12,2.1,.31);
+ part(new THREE.SphereGeometry(.035,8,8),eyeMat,.12,2.1,.31);
+ const armL=new THREE.Group();armL.position.set(-.43,1.53,0);g.add(armL);
+ part(new THREE.CapsuleGeometry(.115,.48,4,8),shirt,0,-.28,0,armL);
+ part(new THREE.SphereGeometry(.12,10,8),skin,0,-.58,.015,armL);
+ const armR=new THREE.Group();armR.position.set(.43,1.53,0);g.add(armR);
+ part(new THREE.CapsuleGeometry(.115,.48,4,8),shirt,0,-.28,0,armR);
+ part(new THREE.SphereGeometry(.12,10,8),skin,0,-.58,.015,armR);
+ const legL=new THREE.Group();legL.position.set(-.2,.83,0);g.add(legL);
+ part(new THREE.CapsuleGeometry(.14,.48,4,8),pants,0,-.27,0,legL);
+ part(new THREE.BoxGeometry(.3,.16,.48),shoe,0,-.58,.09,legL);
+ const legR=new THREE.Group();legR.position.set(.2,.83,0);g.add(legR);
+ part(new THREE.CapsuleGeometry(.14,.48,4,8),pants,0,-.27,0,legR);
+ part(new THREE.BoxGeometry(.3,.16,.48),shoe,0,-.58,.09,legR);
+ const backpack=part(new THREE.BoxGeometry(.48,.55,.22),dark,0,1.25,-.39);
+ backpack.rotation.x=-.08;
+ g.userData.rig={armL,armR,legL,legR,head,torso};
+ g.userData.walkPhase=Math.random()*Math.PI*2;
  return g;
 }
 const local=makeAvatar(0x42d9ff);scene.add(local);local.position.set(0,0,0);
@@ -725,7 +770,10 @@ function animate(now){
   for(const wheel of car.userData.wheels)wheel.rotation.x-=carSpeed*dt*1.8;
   car.rotation.y=heading;document.querySelector("#speed").textContent=Math.round(Math.abs(carSpeed)*3.6);
  }
- else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));const dashBoost=dashTimer>0?2.8:1;dashTimer=Math.max(0,dashTimer-dt);local.position.addScaledVector(dir,forward*speed*dt*dashBoost);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
+ else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));const dashBoost=dashTimer>0?2.8:1;dashTimer=Math.max(0,dashTimer-dt);const move=forward*speed*dt*dashBoost;moveOnGround(dir.x*move,dir.z*move);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
+ const walking=!inCar&&Math.abs(forward)+Math.abs(side)>.05;
+ const rig=local.userData.rig;
+ if(rig){local.userData.walkPhase=(local.userData.walkPhase||0)+(walking?dt*10:dt*2);const swing=walking?Math.sin(local.userData.walkPhase)*.62:Math.sin(now*.0015)*.025;rig.armL.rotation.x=swing;rig.armR.rotation.x=-swing;rig.legL.rotation.x=-swing;rig.legR.rotation.x=swing;rig.torso.rotation.z=walking?side*.06:0;}
  // Ambient city traffic loops along the avenues without entering the pedestrian area.
  for(const t of traffic){t.position.x+=t.userData.direction*t.userData.speed*dt;if(t.position.x>225)t.position.x=-225;if(t.position.x< -225)t.position.x=225;}
  // Pedestrians stroll gently around their sidewalk patrol points.
