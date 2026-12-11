@@ -475,7 +475,7 @@ function renderFriends(list){
   const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #ffffff12";
   const label=document.createElement("span");label.style.flex="1";label.textContent=(friend.online?"🟢 ":"⚪ ")+friend.name;
   const invite=document.createElement("button");invite.textContent="접속";invite.style.cssText="padding:4px 7px;font-size:9px";invite.disabled=!friend.online;invite.onclick=()=>socket?.emit("friend:invite",friend.id);
-  const partyInvite=document.createElement("button");partyInvite.textContent="파티";partyInvite.style.cssText="padding:4px 7px;font-size:9px";partyInvite.disabled=!friend.online||!currentParty||currentParty.leaderId!==socket?.id||currentParty.members.length>=4;partyInvite.onclick=()=>socket?.emit("party:invite",friend.id);
+  const partyInvite=document.createElement("button");partyInvite.textContent="파티";partyInvite.style.cssText="padding:4px 7px;font-size:9px";partyInvite.disabled=!friend.online;partyInvite.onclick=()=>{if(!currentParty)return toast("먼저 파티를 만들어 주세요");if(currentParty.leaderId!==socket?.id)return toast("파티장만 초대할 수 있습니다");if(currentParty.members.length>=4)return toast("파티 인원이 가득 찼습니다");socket?.emit("party:invite",friend.id)};
   row.append(label,invite,partyInvite);box.append(row);
  });
 }
