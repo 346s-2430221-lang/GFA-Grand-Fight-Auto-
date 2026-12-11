@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GTF — Grand City Online</title>
+<meta name="theme-color" content="#080d18">
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d18;color:#fff}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:linear-gradient(145deg,rgba(10,18,32,.86),rgba(14,24,42,.64));border:1px solid rgba(151,190,255,.18);box-shadow:0 12px 40px #0005;backdrop-filter:blur(16px);border-radius:14px}
+#brand{position:absolute;top:16px;left:16px;padding:11px 15px;letter-spacing:.12em;font-weight:900;font-size:18px}
+#brand span{color:#46d8ff}#status{position:absolute;top:16px;right:16px;padding:10px 13px;font-size:12px;color:#b9c8dc}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb84d;margin-right:7px}
+#stats{position:absolute;left:16px;top:75px;padding:12px 14px;min-width:150px;font-size:12px;color:#b8c8dc;line-height:1.8}
+#stats strong{color:#fff;font-size:15px}
+#help{position:absolute;left:16px;bottom:16px;padding:12px 14px;font-size:11px;color:#b8c8dc;line-height:1.8}
+#help b{color:#fff}
+#chat{position:absolute;right:16px;bottom:16px;width:min(290px,44vw);pointer-events:auto}
+#messages{height:116px;overflow:auto;padding:10px;font-size:11px;color:#d9e6f7;mask-image:linear-gradient(transparent,#000 12%)}
+#chatform{display:flex;gap:6px;padding:7px}
+input,button,select{font:inherit;color:white;background:#111d30;border:1px solid #30445f;border-radius:8px;padding:9px;outline:none}
+input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#248db5;font-weight:700}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#203d59aa,#060a12f5 70%)}
+#start .card{width:min(440px,calc(100vw - 32px));padding:28px;text-align:center}
+.logo{font-size:46px;letter-spacing:.1em;font-weight:1000;margin:0}.logo span{color:#48dfff}
+.sub{color:#9eb1c8;font-size:13px;line-height:1.7;margin:8px 0 22px}
+#name{width:100%;margin-bottom:10px;text-align:center}
+#join{width:100%;padding:13px;font-size:14px}
+.small{color:#7e91aa;font-size:10px;margin-top:13px}
+#mobile{display:none;position:fixed;inset:auto 0 18px 0;pointer-events:none}
+.pad{position:absolute;left:18px;bottom:0;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:5px}
+.pad button,.actions button{pointer-events:auto;background:#101d30b8;border:1px solid #8ab8d455;touch-action:none}
+.pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}
+.actions{position:absolute;right:18px;bottom:4px;display:flex;gap:8px}.actions button{width:62px;height:62px;border-radius:50%}
+#toast{position:absolute;top:70px;left:50%;transform:translateX(-50%);padding:8px 12px;color:#dff8ff;font-size:12px;opacity:0;transition:opacity .2s}
+@media(max-width:700px){#mobile{display:block}#help{display:none}#chat{width:44vw;bottom:150px}#messages{height:76px}#stats{top:68px}#brand{font-size:15px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div id="brand" class="panel">G<span>T</span>F <small style="font-size:9px;color:#8ca3bd"> / GRAND CITY</small></div>
+  <div id="status" class="panel"><i class="dot" id="dot"></i><span id="connection">서버 연결 대기</span> · <span id="count">1</span>명</div>
+  <div id="stats" class="panel">LOCATION<br><strong id="location">DOWNTOWN</strong><br>MODE · <span id="mode">ON FOOT</span><br>FPS · <span id="fps">--</span></div>
+  <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프 · <b>ENTER</b> 채팅</div>
+  <div id="chat" class="panel"><div id="messages"></div><form id="chatform"><input id="chatinput" maxlength="120" placeholder="도시 채팅..."><button>전송</button></form></div>
+  <div id="toast" class="panel"></div>
+</div>
+<div id="mobile">
+ <div class="pad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
+ <div class="actions"><button data-key="shift">RUN</button><button id="jump">JUMP</button><button id="enterCar">CAR</button></div>
+</div>
+<div id="start"><div class="card panel"><h1 class="logo">G<span>T</span>F</h1><div style="letter-spacing:.28em;font-size:10px;color:#8fa8c5">GRAND CITY ONLINE</div><p class="sub">끝없이 펼쳐진 도시에서 자유롭게 탐험하고<br>친구들과 함께 플레이하세요.</p><input id="name" maxlength="16" placeholder="플레이어 이름" value="Player"><button id="join">도시 입장하기</button><div class="small">현재 프리뷰 · 온라인 서버 주소는 설정 후 연결됩니다.</div></div></div>
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import { io } from "https://cdn.socket.io/4.8.1/socket.io.esm.min.js";
+
+const root=document.querySelector("#game");
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b8d3);scene.fog=new THREE.Fog(0x91b8d3,100,440);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,900);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+root.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xd9efff,0x43505b,2.0));
+const sun=new THREE.DirectionalLight(0xffe4bd,3.2);sun.position.set(-90,150,70);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-130;sun.shadow.camera.right=130;sun.shadow.camera.top=130;sun.shadow.camera.bottom=-130;scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:0x34434a,roughness:.95}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const mat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const roadMat=mat(0x202a32,.95),lineMat=mat(0xe8dcae),glassMat=new THREE.MeshPhysicalMaterial({color:0x83b9ca,roughness:.18,metalness:.25,transparent:true,opacity:.72});
+const box=(w,h,d,m,x,y,z,sh=true)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;scene.add(o);return o};
+
+// Grid city: broad avenues, sidewalks, varied skyline and lit windows.
+for(let i=-5;i<=5;i++){
+ const p=i*42;
+ box(12,.12,440,roadMat,p,.04,0,false);box(440,.12,12,roadMat,0,.045,p,false);
+ box(.22,.02,440,lineMat,p-5,.12,0,false);box(.22,.02,440,lineMat,p+5,.12,0,false);
+ box(440,.02,.22,lineMat,0,.12,p-5,false);box(440,.02,.22,lineMat,0,.12,p+5,false);
+}
+const buildingMats=[0x667987,0x8a9aa0,0x455d70,0x9b8e80,0x52636b,0x777e91].map(c=>mat(c,.72,.12));
+const windowMats=[mat(0x263d4d,.3,.35),mat(0xf2dba0,.35,.1),mat(0x8fc7d8,.3,.2)];
+for(let gx=-5;gx<5;gx++)for(let gz=-5;gz<5;gz++){
+ if(Math.abs(gx)<=1&&Math.abs(gz)<=1)continue;
+ const cx=gx*42+21,cz=gz*42+21;
+ const w=18+Math.random()*12,d=18+Math.random()*12,h=12+Math.random()*65;
+ const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],cx,h/2,cz);
+ // Subtle facade bands and windows on visible faces
+ for(let y=3;y<h-2;y+=4){
+  for(let x=-w/2+2;x<w/2-1;x+=3.5){
+   if(Math.random()<.22)continue;
+   const win=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.65,.08),windowMats[Math.random()<.12?1:Math.random()<.3?2:0]);
+   win.position.set(cx+x,y,cz-d/2-.05);scene.add(win);
+  }
+ }
+ if(h>45){const crown=box(w*.35,2,d*.35,mat(0x263b4a,.4,.3),cx,h+1,cz);crown.castShadow=false}
+ // pavement and small trees
+ box(w+2,.3,d+2,mat(0x65736e),cx,.15,cz,false);
+ if(Math.random()>.55){const trunk= new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,4,7),mat(0x66513d));trunk.position.set(cx+w/2+2,2,cz);scene.add(trunk);const leaves=new THREE.Mesh(new THREE.SphereGeometry(2.5,9,7),mat(0x39765a));leaves.position.set(cx+w/2+2,5,cz);scene.add(leaves)}
+}
+for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){if(Math.random()>.35)continue;const x=i*42+8,z=j*42+8;for(let k=-1;k<=1;k++){box(.13,.02,1.2,lineMat,x+k*2,.13,z,false)}}
+
+// Player avatars
+function makeAvatar(color=0x42d9ff){
+ const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1.05,5,9),mat(color,.45,.1));body.position.y=1.15;body.castShadow=true;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0xe0b99b,.65));head.position.y=2.05;head.castShadow=true;g.add(head);
+ const jacket=new THREE.Mesh(new THREE.BoxGeometry(1.25,.35,.68),mat(0x172b42));jacket.position.y=1.35;g.add(jacket);
+ return g;
+}
+const local=makeAvatar(0x42d9ff);scene.add(local);local.position.set(0,0,0);
+const remote=new Map();
+function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player"}
+function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
+let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
+const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;
+const cars=[];
+function makeCar(x,z,color=0xe24d4d){
+ const g=new THREE.Group();const paint=new THREE.MeshPhysicalMaterial({color,metalness:.72,roughness:.22,clearcoat:1,clearcoatRoughness:.12});
+ const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.15,.65,4.25),paint);chassis.position.y=.75;chassis.castShadow=true;g.add(chassis);
+ const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.65,.75,2.05),glassMat);cabin.position.set(0,1.38,-.15);g.add(cabin);
+ const tireMat=mat(0x111419,.95);for(const x1 of [-1.12,1.12])for(const z1 of [-1.35,1.35]){const t=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.25,16),tireMat);t.rotation.z=Math.PI/2;t.position.set(x1,.42,z1);g.add(t)}
+ const light=mat(0xffe8b5,.25);for(const x1 of [-.72,.72]){const l=new THREE.Mesh(new THREE.BoxGeometry(.42,.16,.06),light);l.position.set(x1,.83,2.14);g.add(l)}
+ g.position.set(x,0,z);scene.add(g);cars.push(g);return g;
+}
+car=makeCar(8,5,0x2f91c9);makeCar(-14,-12,0xd9a23c);makeCar(22,-30,0x8b72c9);
+function nearestCar(){let best=null,dist=5;for(const c of cars){const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
+function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;document.querySelector("#mode").textContent="ON FOOT";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
+function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
+function connect(){
+ if(!serverUrl){document.querySelector("#connection").textContent="로컬 프리뷰";document.querySelector("#dot").style.background="#ffb84d";return}
+ socket=io(serverUrl,{transports:["websocket","polling"]});
+ socket.on("connect",()=>{document.querySelector("#connection").textContent="온라인";document.querySelector("#dot").style.background="#52e3a4";socket.emit("player:update",snapshot())});
+ socket.on("connect_error",()=>{document.querySelector("#connection").textContent="연결 오류";document.querySelector("#dot").style.background="#ff6464"});
+ socket.on("world:init",list=>{list.forEach(addRemote);updateCount()});
+ socket.on("player:join",p=>{addRemote(p);updateCount()});
+ socket.on("player:update",addRemote);
+ socket.on("player:leave",id=>{removeRemote(id);updateCount()});
+ socket.on("chat:message",m=>addMessage(m.name,m.text));
+}
+function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar}}
+function updateCount(){document.querySelector("#count").textContent=remote.size+1}
+function addMessage(name,text){const el=document.createElement("div");const b=document.createElement("b");b.textContent=name+": ";el.append(b,document.createTextNode(text));const box=document.querySelector("#messages");box.append(el);box.scrollTop=box.scrollHeight;while(box.children.length>30)box.firstChild.remove()}
+document.querySelector("#chatform").addEventListener("submit",e=>{e.preventDefault();const input=document.querySelector("#chatinput"),v=input.value.trim();if(!v)return;if(socket?.connected)socket.emit("chat:send",v);else addMessage(playerName,v);input.value=""});
+document.querySelector("#join").addEventListener("click",()=>{playerName=document.querySelector("#name").value.trim().slice(0,16)||"Player";joined=true;document.querySelector("#start").style.display="none";connect();toast("GTF 도시에 오신 것을 환영합니다")});
+document.querySelector("#name").addEventListener("keydown",e=>{if(e.key==="Enter")document.querySelector("#join").click()});
+addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;if(e.key===" "){e.preventDefault();if(onGround&&!inCar){velocityY=8;onGround=false}}if(e.key.toLowerCase()==="e"&&joined)toggleCar();if(e.key==="Enter"&&e.target.tagName!=="INPUT"){e.preventDefault();document.querySelector("#chatinput").focus()}});
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll("[data-key]").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.querySelector("#jump").addEventListener("pointerdown",()=>{if(onGround&&!inCar){velocityY=8;onGround=false}});
+document.querySelector("#enterCar").addEventListener("pointerdown",toggleCar);
+let dragging=false,lastX=0;renderer.domElement.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&e.button===2){dragging=true;lastX=e.clientX}});
+addEventListener("pointerup",()=>dragging=false);addEventListener("pointermove",e=>{if(dragging){heading-=(e.clientX-lastX)*.006;lastX=e.clientX}});
+renderer.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+let last=performance.now(),frames=0,fpsTime=0;
+function animate(now){
+ requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;frames++;fpsTime+=dt;if(fpsTime>1){document.querySelector("#fps").textContent=Math.round(frames/fpsTime);frames=0;fpsTime=0}
+ const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+ const speed=keys.shift?15:8;
+ if(inCar&&car){car.rotation.y=heading;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));car.position.addScaledVector(dir,forward*speed*1.65*dt);car.position.x+=Math.cos(heading)*side*speed*.7*dt;car.position.z-=Math.sin(heading)*side*speed*.7*dt}
+ else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));local.position.addScaledVector(dir,forward*speed*dt);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
+ const target=inCar&&car?car.position:local.position;
+ const camDir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
+ const desired=target.clone().add(new THREE.Vector3(-camDir.x*8,5.2,-camDir.z*8));
+ camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+1.3,target.z);
+ const hour=(now/1000/180)%1;const daylight=.35+.65*(.5+.5*Math.sin(hour*Math.PI*2-Math.PI/2));sun.intensity=1.1+2.1*daylight;
+ scene.background.setHSL(.57,.35,.18+.42*daylight);scene.fog.color.copy(scene.background);scene.fog.near=100;scene.fog.far=440;
+ document.querySelector("#location").textContent=Math.abs(target.x)<45&&Math.abs(target.z)<45?"DOWNTOWN":"OUTER DISTRICT";
+ if(socket?.connected){sendTimer+=dt;if(sendTimer>.08){socket.emit("player:update",snapshot());sendTimer=0}}
+ for(const g of remote.values()){}renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:2));renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
