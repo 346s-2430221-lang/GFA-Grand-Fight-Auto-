@@ -41,8 +41,8 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
 #missionText{color:#b9cce0;font-size:11px}
 #servicePanel{display:none;position:absolute;left:50%;bottom:100px;transform:translateX(-50%);width:min(300px,calc(100vw - 30px));padding:12px;pointer-events:auto;text-align:center}
 #serviceTitle{font-weight:800;margin-bottom:6px}
-#arcadeGame{display:none;position:absolute;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 28px));padding:16px;text-align:center;pointer-events:auto}#arcadeTap{width:100%;min-height:100px;font-size:22px;font-weight:900;background:linear-gradient(135deg,#18516b,#733c88);border:1px solid #7be7ff;border-radius:14px;margin:12px 0}#arcadeStats{display:flex;justify-content:space-between;color:#b9d7e8;font-size:12px}
-@media(max-width:700px){#weaponPanel{top:205px;left:10px;min-width:130px;padding:7px;font-size:10px}#weaponPanel button{padding:5px 6px;font-size:9px}#abilityPanel{top:290px!important;left:10px!important;min-width:130px!important;padding:7px!important}#abilityPanel button{padding:5px 6px;font-size:9px}#economyPanel{top:112px;right:10px;width:174px;padding:8px;font-size:10px}#economyPanel strong{font-size:13px}#missionText{font-size:10px}#servicePanel{bottom:155px}}
+#lifePanel{position:absolute;left:16px;top:405px;padding:10px 12px;font-size:11px;pointer-events:auto;min-width:150px}#lifePanel button{padding:6px 8px;margin:3px 2px;font-size:10px}#arcadeGame{display:none;position:absolute;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 28px));padding:16px;text-align:center;pointer-events:auto}#arcadeTap{width:100%;min-height:100px;font-size:22px;font-weight:900;background:linear-gradient(135deg,#18516b,#733c88);border:1px solid #7be7ff;border-radius:14px;margin:12px 0}#arcadeStats{display:flex;justify-content:space-between;color:#b9d7e8;font-size:12px}
+@media(max-width:700px){#lifePanel{top:390px;left:10px;min-width:130px;padding:7px;font-size:10px}#lifePanel button{padding:5px 6px;font-size:9px}#weaponPanel{top:205px;left:10px;min-width:130px;padding:7px;font-size:10px}#weaponPanel button{padding:5px 6px;font-size:9px}#abilityPanel{top:290px!important;left:10px!important;min-width:130px!important;padding:7px!important}#abilityPanel button{padding:5px 6px;font-size:9px}#economyPanel{top:112px;right:10px;width:174px;padding:8px;font-size:10px}#economyPanel strong{font-size:13px}#missionText{font-size:10px}#servicePanel{bottom:155px}}
 @media(max-width:700px){#mobile{display:block}#help{display:none}#chat{width:44vw;bottom:150px}#messages{height:76px}#stats{top:68px}#brand{font-size:15px}}
 </style>
 </head>
@@ -78,6 +78,7 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
     EQUIPPED · <strong id="weaponName">PULSE</strong><br><span id="weaponHint" style="color:#b9cce0">1~3 선택 · 클릭 발사</span><br><button id="weapon1">1 펄스</button><button id="weapon2">2 버스트</button><button id="weapon3">3 쇼크</button><button id="weapon4">4 프리즘</button><button id="weapon5">5 노바</button>
   </div>
   <div id="abilityPanel" class="panel" style="position:absolute;left:16px;top:300px;padding:10px 12px;font-size:11px;pointer-events:auto;min-width:150px">✨ CITY GADGETS<br><button id="shieldAbility">실드</button><button id="gravityAbility">중력 점프</button><button id="dashAbility">에너지 대시</button></div>
+  <div id="lifePanel" class="panel">CITY LIFE · 생활 액션<br><button id="emoteWave">👋 인사</button><button id="emoteDance">🕺 춤추기</button><button id="emoteSit">🪑 앉기</button><button id="emoteStop">취소</button><div style="color:#a9bed5;font-size:10px;margin-top:3px">다른 플레이어에게도 동작이 보여요.</div></div>
   <div id="economyPanel" class="panel">
     CASH · <strong id="cash">1,200G</strong><br>
     FUEL · <strong id="fuel">100%</strong><br>
@@ -389,7 +390,7 @@ function setPartyTag(g,label){
  ctx.fillStyle="#76e5ff";ctx.font="bold 48px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,256,65);
  sprite.material.map.needsUpdate=true;sprite.visible=true;
 }
-function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}if(p.appearance)g.userData.applyAppearance?.(p.appearance);g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player";if(partyMemberIds.has(p.id)){const member=currentParty?.members.find(m=>m.id===p.id);setPartyTag(g,(member?.leader?"★ ":"")+(member?.name||p.name||"파티원"))}}
+function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}if(p.appearance)g.userData.applyAppearance?.(p.appearance);g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player";g.userData.emote=p.emote||null;if(partyMemberIds.has(p.id)){const member=currentParty?.members.find(m=>m.id===p.id);setPartyTag(g,(member?.leader?"★ ":"")+(member?.name||p.name||"파티원"))}}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
 let playerId=localStorage.getItem("gtf-player-id");
@@ -398,7 +399,13 @@ document.querySelector("#serverAddress").value=serverUrl;
 let economy={cash:1200,fuel:100,vehicles:["starter"],inventory:[],hotelStays:0,mission:null,job:null};
 const weaponCatalog={pulse:{name:"PULSE",color:0x45ddff,cooldown:420,range:42,damage:18},burst:{name:"BURST",color:0xffbd55,cooldown:720,range:55,damage:12},shock:{name:"SHOCK",color:0xb78cff,cooldown:1100,range:24,damage:34},prism:{name:"PRISM",color:0x6affc8,cooldown:900,range:32,damage:10},nova:{name:"NOVA",color:0xff6be8,cooldown:1400,range:18,damage:20}};let equippedWeapon="pulse",lastShot=0;const projectiles=[];let weaponModel=null;
 const spawnedOwned=new Set(["starter"]);
-const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;const moveVelocity=new THREE.Vector3();
+const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;const moveVelocity=new THREE.Vector3();let activeEmote=null,emoteUntil=0;
+function playEmote(type){if(inCar)return toast("차량에서 내린 뒤 사용할 수 있어요.");if(!["wave","dance","sit"].includes(type))return;activeEmote=type;emoteUntil=type==="sit"?Infinity:performance.now()+5000;toast(type==="wave"?"인사 동작!":type==="dance"?"춤추기 시작!":"잠시 앉아 쉬는 중");}
+function stopEmote(){activeEmote=null;emoteUntil=0;toast("동작 취소");}
+document.querySelector("#emoteWave").addEventListener("click",()=>playEmote("wave"));
+document.querySelector("#emoteDance").addEventListener("click",()=>playEmote("dance"));
+document.querySelector("#emoteSit").addEventListener("click",()=>playEmote("sit"));
+document.querySelector("#emoteStop").addEventListener("click",stopEmote);
 const cars=[];let carSpeed=0;
 const jobMarker=new THREE.Group();
 const markerRing=new THREE.Mesh(new THREE.TorusGeometry(4.2,.22,10,36),glow(0x36e5ff));markerRing.rotation.x=Math.PI/2;markerRing.position.y=.35;jobMarker.add(markerRing);
@@ -734,7 +741,7 @@ function showFriendInvite(data){
 function currentAppearance(){return{...(local.userData.look||{})}}
 function applyLocalAppearance(){const appearance={skin:document.querySelector("#avatarSkin").value,shirt:document.querySelector("#avatarShirt").value,hair:document.querySelector("#avatarHair").value,pants:document.querySelector("#avatarPants").value};local.userData.applyAppearance(appearance);return appearance}
 ["avatarSkin","avatarShirt","avatarHair","avatarPants"].forEach(id=>document.querySelector("#"+id).addEventListener("change",()=>applyLocalAppearance()));
-function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar,appearance:currentAppearance()}}
+function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar,appearance:currentAppearance(),emote:activeEmote}}
 function updateCount(){document.querySelector("#count").textContent=remote.size+1}
 function renderEconomy(data){economy={...economy,...data};arcadeBest=economy.arcadeBest||0;document.querySelector("#activityStats").textContent="☕ 카페 "+(economy.coffeeCount||0)+"회 · 🎮 아케이드 "+(economy.arcadePlays||0)+"회 · 최고 "+arcadeBest+"점";const arcadeBestEl=document.querySelector("#arcadeBest");if(arcadeBestEl)arcadeBestEl.textContent=arcadeBest;document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";const inv=economy.inventory||[];document.querySelector("#inventoryCount").textContent=inv.reduce((n,item)=>n+item.count,0);document.querySelector("#hotelStays").textContent=economy.hotelStays||0;document.querySelector("#inventoryList").textContent=inv.length?inv.map(item=>item.label+" ×"+item.count).join(" · "):"보유 아이템 없음";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const m=economy.mission;document.querySelector("#missionText").textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance();updateJobDistance()}
 function updateMissionDistance(){const m=economy.mission;if(!m){document.querySelector("#missionClaim").style.display="none"}else{const target=inCar&&car?car.position:local.position;const d=Math.hypot(target.x-m.target.x,target.z-m.target.z);document.querySelector("#missionClaim").style.display=d<=14?"inline-block":"none"}updateJobDistance()}
@@ -851,6 +858,7 @@ function animate(now){
   if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}
   local.rotation.y=heading;
  }
+ if(activeEmote&&performance.now()>emoteUntil)activeEmote=null;
  const walking=!inCar&&moveVelocity.lengthSq()>.12;
  const sprinting=walking&&!!keys.shift;
  const jumping=!inCar&&local.position.y>.12;
@@ -866,7 +874,12 @@ function animate(now){
   rig.torso.rotation.z=walking?side*.055:0;
   rig.torso.rotation.x=jumping?-.12:(sprinting?-.08:0);
   rig.head.rotation.x=jumping?.08:0;
+  if(activeEmote==="wave"){rig.armR.rotation.x=-2.55;rig.armR.rotation.z=Math.sin(now*.012)*.45;rig.head.rotation.z=.08}
+  else if(activeEmote==="dance"){const beat=Math.sin(now*.006);rig.armL.rotation.x=-1.7+beat*.35;rig.armR.rotation.x=-1.7-beat*.35;rig.armL.rotation.z=-.45;rig.armR.rotation.z=.45;rig.torso.rotation.y=beat*.22;rig.legL.rotation.x=beat*.35;rig.legR.rotation.x=-beat*.35}
+  else if(activeEmote==="sit"){rig.legL.rotation.x=-1.25;rig.legR.rotation.x=-1.25;rig.armL.rotation.x=-.35;rig.armR.rotation.x=-.35;rig.torso.rotation.x=.12}
  }
+ // Remote players receive and display synchronized social actions.
+ for(const g of remote.values()){const r=g.userData.rig;if(!r)continue;const em=g.userData.emote;if(em==="wave"){r.armR.rotation.x=-2.5+Math.sin(now*.012)*.3}else if(em==="dance"){const beat=Math.sin(now*.006);r.armL.rotation.x=-1.7+beat*.3;r.armR.rotation.x=-1.7-beat*.3;r.legL.rotation.x=beat*.3;r.legR.rotation.x=-beat*.3}else if(em==="sit"){r.legL.rotation.x=-1.2;r.legR.rotation.x=-1.2;r.torso.rotation.x=.12}}
  // Ambient city traffic loops along the avenues without entering the pedestrian area.
  for(const t of traffic){t.position.x+=t.userData.direction*t.userData.speed*dt;if(t.position.x>225)t.position.x=-225;if(t.position.x< -225)t.position.x=225;}
  // Pedestrians stroll gently around their sidewalk patrol points.
