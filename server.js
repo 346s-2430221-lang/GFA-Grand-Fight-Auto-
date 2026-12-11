@@ -33,6 +33,7 @@ const makeProfile = (saved = {}) => ({
   hotelStays: clamp(saved.hotelStays ?? 0, 0, 1000000),
   houseOwned: Boolean(saved.houseOwned),
   houseStyle: ["modern", "cozy", "neon"].includes(saved.houseStyle) ? saved.houseStyle : "modern",
+  vehicleColor: ["#e24d4d", "#2f91c9", "#9b65d8", "#4eaa83", "#f0c64b", "#f2f2f2", "#222b38"].includes(saved.vehicleColor) ? saved.vehicleColor : "#e24d4d",
   coffeeCount: clamp(saved.coffeeCount ?? 0, 0, 1000000),
   arcadeBest: clamp(saved.arcadeBest ?? 0, 0, 100000),
   arcadePlays: clamp(saved.arcadePlays ?? 0, 0, 1000000),
@@ -110,7 +111,7 @@ const gasStation = { x: 27, z: 23 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sendEconomy = (socket, profile) => socket.emit("economy:update", {
   cash: profile.cash, fuel: Math.round(profile.fuel * 10) / 10,
-  vehicles: [...profile.vehicles], inventory: profile.inventory.map(item => ({ ...item })),
+  vehicles: [...profile.vehicles], vehicleColor: profile.vehicleColor, houseOwned: profile.houseOwned, houseStyle: profile.houseStyle, inventory: profile.inventory.map(item => ({ ...item })),
   hotelStays: profile.hotelStays, coffeeCount: profile.coffeeCount, arcadeBest: profile.arcadeBest, arcadePlays: profile.arcadePlays, mission: profile.mission, job: profile.job
 });
 const persistSocketProfile = (socketId) => {
@@ -118,6 +119,7 @@ const persistSocketProfile = (socketId) => {
   if (!clientId || !profile) return;
   profileStore[clientId] = {
     cash: profile.cash, fuel: profile.fuel, vehicles: profile.vehicles,
+    vehicleColor: profile.vehicleColor, houseOwned: profile.houseOwned, houseStyle: profile.houseStyle,
     inventory: profile.inventory, hotelStays: profile.hotelStays,
     coffeeCount: profile.coffeeCount, arcadeBest: profile.arcadeBest, arcadePlays: profile.arcadePlays,
     mission: profile.mission, job: profile.job,
@@ -246,6 +248,17 @@ io.on("connection", (socket) => {
       sendEconomy(socket, account);
       socket.emit("economy:notice", "아케이드 기록 저장 완료! 최고 점수: " + account.arcadeBest + "점");
     }
+  });
+
+  socket.on("vehicle:paint", (color) => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    const palette = ["#e24d4d", "#2f91c9", "#9b65d8", "#4eaa83", "#f0c64b", "#f2f2f2", "#222b38"];
+    if (!p || !account || distance(p, { x: 13, z: 21 }) > 24) return socket.emit("economy:notice", "GTF PARKING 근처에서만 차량 색상을 바꿀 수 있습니다.");
+    if (!palette.includes(color)) return;
+    if (account.cash < 50) return socket.emit("economy:notice", "도색 비용은 50G입니다.");
+    account.cash -= 50; account.vehicleColor = color;
+    persistSocketProfile(socket.id); sendEconomy(socket, account);
+    socket.emit("economy:notice", "차량 도색 완료! 🚘");
   });
 
   socket.on("house:buy", () => {
