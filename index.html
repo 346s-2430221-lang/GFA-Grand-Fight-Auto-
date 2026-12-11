@@ -51,7 +51,7 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
 </div>
 <div id="mobile">
  <div class="pad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
- <div class="actions"><button data-key="shift">RUN</button><button id="jump">JUMP</button><button id="enterCar">CAR</button></div>
+ <div class="actions"><button data-key="shift">RUN</button><button id="jump">JUMP</button><button id="enterCar">CAR</button><button id="use">USE</button></div>
 </div>
 <div id="start"><div class="card panel"><h1 class="logo">G<span>T</span>F</h1><div style="letter-spacing:.28em;font-size:10px;color:#8fa8c5">GRAND CITY ONLINE</div><p class="sub">끝없이 펼쳐진 도시에서 자유롭게 탐험하고<br>친구들과 함께 플레이하세요.</p><input id="name" maxlength="16" placeholder="플레이어 이름" value="Player"><button id="join">도시 입장하기</button><div class="small">현재 프리뷰 · 온라인 서버 주소는 설정 후 연결됩니다.</div></div></div>
 <script type="module">
@@ -204,6 +204,7 @@ addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 document.querySelectorAll("[data-key]").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
 document.querySelector("#jump").addEventListener("pointerdown",()=>{if(onGround&&!inCar){velocityY=8;onGround=false}});
 document.querySelector("#enterCar").addEventListener("pointerdown",toggleCar);
+document.querySelector("#use").addEventListener("pointerdown",interact);
 let dragging=false,lastX=0;renderer.domElement.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&e.button===2){dragging=true;lastX=e.clientX}});
 addEventListener("pointerup",()=>dragging=false);addEventListener("pointermove",e=>{if(dragging){heading-=(e.clientX-lastX)*.006;lastX=e.clientX}});
 renderer.domElement.addEventListener("contextmenu",e=>e.preventDefault());
