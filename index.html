@@ -59,7 +59,9 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
   </div>
   <div id="economyPanel" class="panel">
     CASH · <strong id="cash">1,200G</strong><br>
-    FUEL · <strong id="fuel">100%</strong>
+    FUEL · <strong id="fuel">100%</strong><br>
+    ITEMS · <strong id="inventoryCount">0</strong>개 · HOTEL <strong id="hotelStays">0</strong>회
+    <div id="inventoryList" style="color:#b9cce0;font-size:10px"></div>
     <div style="border-top:1px solid #ffffff20;margin:6px 0"></div>
     <b>시티 투어 임무</b>
     <div id="missionText">도시를 탐험하고 보상을 받으세요.</div>
@@ -251,7 +253,7 @@ const remote=new Map();
 function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player"}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
-let economy={cash:1200,fuel:100,vehicles:["starter"],mission:null,job:null};
+let economy={cash:1200,fuel:100,vehicles:["starter"],inventory:[],hotelStays:0,mission:null,job:null};
 const weaponCatalog={pulse:{name:"PULSE",color:0x45ddff,cooldown:420,range:42,damage:18},burst:{name:"BURST",color:0xffbd55,cooldown:720,range:55,damage:12},shock:{name:"SHOCK",color:0xb78cff,cooldown:1100,range:24,damage:34}};let equippedWeapon="pulse",lastShot=0;const projectiles=[];let weaponModel=null;
 const spawnedOwned=new Set(["starter"]);
 const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;
@@ -367,8 +369,20 @@ function interact(){
  if(best.type==="gas")desc.textContent="연료 1%당 2G · 최대 100%까지 충전";
  else if(best.type==="dealer")desc.textContent="새 차량을 구매해 도시에서 운전하세요.";
  else{
-  desc.textContent=best.kind==="mall"?"쇼핑몰 내부를 둘러보고 매장을 구경하세요.":best.kind==="hotel"?"호텔 로비와 객실 공간을 둘러보세요.":best.kind==="parking"?"차량 보관 구역을 이용할 수 있습니다.": "업무 공간과 시청 내부를 둘러보세요.";
+  desc.textContent=best.kind==="mall"?"쇼핑몰 매장에서 간식과 음료, 의상을 구매하세요.":best.kind==="hotel"?"100G로 호텔 객실을 이용하고 숙박 기록을 남기세요.":best.kind==="parking"?"차량 보관 구역을 이용할 수 있습니다.": "업무 공간과 시청 내부를 둘러보세요.";
   const enter=document.createElement("button");enter.textContent="실내 입장하기";enter.onclick=()=>enterFacility(best);actions.appendChild(enter);
+  if(best.kind==="mall"){
+   for(const item of [{id:"snack",label:"간식",price:25},{id:"drink",label:"음료",price:20},{id:"outfit",label:"시티 의상",price:150}]){
+    const buy=document.createElement("button");buy.textContent=item.label+" 구매 · "+item.price+"G";
+    buy.onclick=()=>socket?.connected?socket.emit("city:buy",item.id):toast("온라인 서버 연결 후 이용할 수 있습니다");
+    actions.appendChild(buy);
+   }
+  }
+  if(best.kind==="hotel"){
+   const stay=document.createElement("button");stay.textContent="객실 숙박 · 100G";
+   stay.onclick=()=>socket?.connected?socket.emit("hotel:stay"):toast("온라인 서버 연결 후 이용할 수 있습니다");
+   actions.appendChild(stay);
+  }
   if(best.kind==="parking"){
    const park=document.createElement("button");park.textContent="근처 차량 보관";park.onclick=()=>{
     if(!inCar||!car){toast("차량에 탑승한 상태로 주차장에 와주세요");return}
@@ -402,7 +416,7 @@ function connect(){
 }
 function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar}}
 function updateCount(){document.querySelector("#count").textContent=remote.size+1}
-function renderEconomy(data){economy={...economy,...data};document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const m=economy.mission;document.querySelector("#missionText").textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance();updateJobDistance()}
+function renderEconomy(data){economy={...economy,...data};document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";const inv=economy.inventory||[];document.querySelector("#inventoryCount").textContent=inv.reduce((n,item)=>n+item.count,0);document.querySelector("#hotelStays").textContent=economy.hotelStays||0;document.querySelector("#inventoryList").textContent=inv.length?inv.map(item=>item.label+" ×"+item.count).join(" · "):"보유 아이템 없음";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const m=economy.mission;document.querySelector("#missionText").textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance();updateJobDistance()}
 function updateMissionDistance(){const m=economy.mission;if(!m){document.querySelector("#missionClaim").style.display="none"}else{const target=inCar&&car?car.position:local.position;const d=Math.hypot(target.x-m.target.x,target.z-m.target.z);document.querySelector("#missionClaim").style.display=d<=14?"inline-block":"none"}updateJobDistance()}
 function updateJobDistance(){const j=economy.job;const target=inCar&&car?car.position:local.position;const button=document.querySelector("#jobClaim");if(!j){button.style.display="none";jobMarker.visible=false;document.querySelector("#jobText").textContent="택시 또는 배달 일을 선택하세요.";document.querySelector("#taxiStart").style.display="inline-block";document.querySelector("#deliveryStart").style.display="inline-block";return}jobMarker.visible=true;jobMarker.position.set(j.target.x,0,j.target.z);const d=Math.hypot(target.x-j.target.x,target.z-j.target.z);button.style.display=d<=13?"inline-block":"none";document.querySelector("#jobText").textContent=j.title+" 진행 중 · 목적지까지 "+Math.round(d)+"m";document.querySelector("#taxiStart").style.display="none";document.querySelector("#deliveryStart").style.display="none"}
 function showShot(data){const origin=new THREE.Vector3(data.x,data.y,data.z),dir=new THREE.Vector3(data.dx,0,data.dz).normalize(),cfg=weaponCatalog[data.weapon]||weaponCatalog.pulse;const beam=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,Math.min(cfg.range,22),8),glow(cfg.color));beam.position.copy(origin).addScaledVector(dir,Math.min(cfg.range,22)/2);beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);scene.add(beam);setTimeout(()=>scene.remove(beam),130)}
