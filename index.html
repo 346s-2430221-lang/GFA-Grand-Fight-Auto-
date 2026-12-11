@@ -123,31 +123,67 @@ const lampMat=mat(0x273746,.5,.65),lampGlow=glow(0xffe5a6);
 for(let x=-210;x<=210;x+=42)for(let z=-210;z<=210;z+=42){
  for(const s of [-1,1]){const px=x+s*8,pz=z+8;const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,7,8),lampMat);pole.position.set(px,3.5,pz);scene.add(pole);const arm=box(1.5,.12,.12,lampMat,px+s*.65,6.8,pz,false);const bulb=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),lampGlow);bulb.position.set(px+s*1.25,6.65,pz);scene.add(bulb)}
 }
-const buildingMats=[0x667987,0x8a9aa0,0x455d70,0x9b8e80,0x52636b,0x777e91].map(c=>mat(c,.72,.12));
+const buildingMats=[0x667987,0x8a9aa0,0x455d70,0x9b8e80,0x52636b,0x777e91,0x596b82,0x8a776b].map(c=>mat(c,.72,.12));
 const windowMats=[mat(0x263d4d,.3,.35),mat(0xf2dba0,.35,.1),mat(0x8fc7d8,.3,.2)];
 const solidBlocks=[];
+const roofMats=[mat(0x263746,.65,.25),mat(0x65747d,.65,.25),mat(0x3b4b58,.6,.3)];
+const shopColors=[0x22b8a6,0xe3a33d,0x548ee8,0xd66d91,0x8c79d8];
+function createCityBuilding(cx,cz,w,d,h,style){
+ const baseMat=buildingMats[Math.floor(Math.random()*buildingMats.length)];
+ const body=box(w,h,d,baseMat,cx,h/2,cz);solidBlocks.push({x:cx,z:cz,w:w+1.2,d:d+1.2});
+ // Ground-floor storefronts, apartments and office entrances have different silhouettes.
+ const groundH=Math.min(4.2,h*.24);
+ const ground=new THREE.Mesh(new THREE.BoxGeometry(w+.08,groundH,d+.08),mat(style===0?0x354957:style===1?0x4b535d:0x4b5a60,.55,.18));
+ ground.position.set(cx,groundH/2,cz);scene.add(ground);
+ const frontZ=cz-d/2-.055;
+ const door=new THREE.Mesh(new THREE.BoxGeometry(1.25,2.6,.12),glassMat);door.position.set(cx,1.35,frontZ);scene.add(door);
+ for(let x=-w/2+1.5;x<w/2-1;x+=2.8){
+  const shopWindow=new THREE.Mesh(new THREE.BoxGeometry(2.1,1.8,.1),windowMats[2]);shopWindow.position.set(cx+x,2.05,frontZ-.025);scene.add(shopWindow);
+ }
+ // Repeated facade windows, with a few illuminated rooms.
+ for(let y=groundH+2.1;y<h-1.5;y+=3.6){
+  for(let x=-w/2+1.3;x<w/2-1;x+=2.7){
+   if(Math.random()<.16)continue;
+   const win=new THREE.Mesh(new THREE.BoxGeometry(1.45,1.65,.09),windowMats[Math.random()<.17?1:Math.random()<.25?2:0]);
+   win.position.set(cx+x,y,frontZ);scene.add(win);
+   if(style===1&&Math.random()<.45){
+    const balcony=new THREE.Mesh(new THREE.BoxGeometry(1.8,.12,.65),roofMats[1]);balcony.position.set(cx+x,y-.95,frontZ-.28);scene.add(balcony);
+   }
+  }
+ }
+ // Side windows make buildings readable from cross streets too.
+ for(let y=groundH+2.1;y<h-1.5;y+=4.2)for(let z=-d/2+1.8;z<d/2-1;z+=3.1){
+  if(Math.random()<.25)continue;
+  const win=new THREE.Mesh(new THREE.BoxGeometry(.09,1.55,1.45),windowMats[Math.random()<.14?1:0]);win.position.set(cx+w/2+.045,y,cz+z);scene.add(win);
+ }
+ // Roof equipment, parapets and occasional rooftop signs.
+ const roof=box(w+.35,.35,d+.35,roofMats[Math.floor(Math.random()*roofMats.length)],cx,h+.12,cz,false);
+ if(h>24){
+  const unitCount=h>48?3:1;
+  for(let k=0;k<unitCount;k++){
+   const unit=new THREE.Mesh(new THREE.BoxGeometry(1.8,.9,1.5),roofMats[0]);unit.position.set(cx+(k-unitCount/2)*3,h+.72,cz);scene.add(unit);
+  }
+ }
+ if(style===0){
+  const awning=new THREE.Mesh(new THREE.BoxGeometry(w*.82,.38,1.25),mat(shopColors[Math.floor(Math.random()*shopColors.length)],.45,.12));awning.position.set(cx,4.1,frontZ-.55);scene.add(awning);
+  const sign=new THREE.Mesh(new THREE.BoxGeometry(w*.72,.75,.16),glow(shopColors[Math.floor(Math.random()*shopColors.length)]));sign.position.set(cx,5.1,frontZ-.12);scene.add(sign);
+ }else if(style===2&&h>42){
+  const crown=box(w*.55,2,d*.55,roofMats[0],cx,h+1.3,cz,false);crown.castShadow=false;
+ }
+ // Sidewalk pad and a few street-level details.
+ box(w+1.4,.22,d+1.4,mat(0x65736e),cx,.11,cz,false);
+ if(Math.random()>.48){
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.4,3.2,7),mat(0x66513d));trunk.position.set(cx+w/2+1.1,1.6,cz);scene.add(trunk);
+  const leaves=new THREE.Mesh(new THREE.SphereGeometry(1.9,9,7),mat(0x39765a));leaves.position.set(cx+w/2+1.1,3.8,cz);scene.add(leaves);
+ }
+}
 for(let gx=-5;gx<5;gx++)for(let gz=-5;gz<5;gz++){
  if(Math.abs(gx)<=1&&Math.abs(gz)<=1)continue;
  const cx=gx*42+21,cz=gz*42+21;
- const w=18+Math.random()*12,d=18+Math.random()*12,h=12+Math.random()*65;
- const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],cx,h/2,cz);solidBlocks.push({x:cx,z:cz,w:w+1.5,d:d+1.5});
- // Architectural ledges and a contrasting entrance canopy
- for(let yy=5;yy<h;yy+=12)box(w+.35,.18,d+.35,mat(0x344957,.55,.3),cx,yy,cz,false);
- box(Math.min(w*.65,9),.35,1.5,mat(0x24394b,.45,.35),cx,.8,cz-d/2-.9,false);
- // Additional side-facing windows
- for(let yy=3;yy<h-2;yy+=4)for(let zz=-d/2+2;zz<d/2-1;zz+=3.5){if(Math.random()<.3)continue;const win2=new THREE.Mesh(new THREE.BoxGeometry(.08,1.65,1.5),windowMats[Math.random()<.14?1:0]);win2.position.set(cx+w/2+.05,yy,cz+zz);scene.add(win2)}
- // Subtle facade bands and windows on visible faces
- for(let y=3;y<h-2;y+=4){
-  for(let x=-w/2+2;x<w/2-1;x+=3.5){
-   if(Math.random()<.22)continue;
-   const win=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.65,.08),windowMats[Math.random()<.12?1:Math.random()<.3?2:0]);
-   win.position.set(cx+x,y,cz-d/2-.05);scene.add(win);
-  }
- }
- if(h>45){const crown=box(w*.35,2,d*.35,mat(0x263b4a,.4,.3),cx,h+1,cz);crown.castShadow=false}
- // pavement and small trees
- box(w+2,.3,d+2,mat(0x65736e),cx,.15,cz,false);
- if(Math.random()>.55){const trunk= new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,4,7),mat(0x66513d));trunk.position.set(cx+w/2+2,2,cz);scene.add(trunk);const leaves=new THREE.Mesh(new THREE.SphereGeometry(2.5,9,7),mat(0x39765a));leaves.position.set(cx+w/2+2,5,cz);scene.add(leaves)}
+ // Three separate lots per city block create a denser, walkable skyline.
+ createCityBuilding(cx-7,cz-4,9+Math.random()*2,12+Math.random()*3,12+Math.random()*32,Math.floor(Math.random()*2));
+ createCityBuilding(cx+7,cz-4,9+Math.random()*2,12+Math.random()*3,18+Math.random()*48,Math.floor(Math.random()*3));
+ createCityBuilding(cx,cz+11,11+Math.random()*2,7+Math.random()*2,8+Math.random()*12,0);
 }
 for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){if(Math.random()>.35)continue;const x=i*42+8,z=j*42+8;for(let k=-1;k<=1;k++){box(.13,.02,1.2,lineMat,x+k*2,.13,z,false)}}
 
