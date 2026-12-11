@@ -44,8 +44,8 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
 <div id="hud">
   <div id="brand" class="panel">G<span>T</span>F <small style="font-size:9px;color:#8ca3bd"> / GRAND CITY</small></div>
   <div id="status" class="panel"><i class="dot" id="dot"></i><span id="connection">서버 연결 대기</span> · <span id="count">1</span>명</div>
-  <div id="stats" class="panel">LOCATION<br><strong id="location">DOWNTOWN</strong><br>MODE · <span id="mode">ON FOOT</span><br>FPS · <span id="fps">--</span></div>
-  <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프 · <b>ENTER</b> 채팅</div>
+  <div id="stats" class="panel">LOCATION<br><strong id="location">DOWNTOWN</strong><br>MODE · <span id="mode">ON FOOT</span><br>SPEED · <span id="speed">0</span> km/h<br>FPS · <span id="fps">--</span></div>
+  <div id="help" class="panel"><b>W A S D</b> 이동 · <b>SHIFT</b> 달리기<br><b>마우스</b> 시점 · <b>E</b> 차량 탑승/내리기<br><b>SPACE</b> 점프/차량 브레이크 · <b>ENTER</b> 채팅</div>
   <div id="chat" class="panel"><div id="messages"></div><form id="chatform"><input id="chatinput" maxlength="120" placeholder="도시 채팅..."><button>전송</button></form></div>
   <div id="toast" class="panel"></div>
 </div>
@@ -85,11 +85,12 @@ for(let i=-5;i<=5;i++){
 }
 const buildingMats=[0x667987,0x8a9aa0,0x455d70,0x9b8e80,0x52636b,0x777e91].map(c=>mat(c,.72,.12));
 const windowMats=[mat(0x263d4d,.3,.35),mat(0xf2dba0,.35,.1),mat(0x8fc7d8,.3,.2)];
+const solidBlocks=[];
 for(let gx=-5;gx<5;gx++)for(let gz=-5;gz<5;gz++){
  if(Math.abs(gx)<=1&&Math.abs(gz)<=1)continue;
  const cx=gx*42+21,cz=gz*42+21;
  const w=18+Math.random()*12,d=18+Math.random()*12,h=12+Math.random()*65;
- const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],cx,h/2,cz);
+ const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],cx,h/2,cz);solidBlocks.push({x:cx,z:cz,w:w+1.5,d:d+1.5});
  // Subtle facade bands and windows on visible faces
  for(let y=3;y<h-2;y+=4){
   for(let x=-w/2+2;x<w/2-1;x+=3.5){
@@ -118,18 +119,18 @@ function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
 const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;
-const cars=[];
+const cars=[];let carSpeed=0;
 function makeCar(x,z,color=0xe24d4d){
  const g=new THREE.Group();const paint=new THREE.MeshPhysicalMaterial({color,metalness:.72,roughness:.22,clearcoat:1,clearcoatRoughness:.12});
  const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.15,.65,4.25),paint);chassis.position.y=.75;chassis.castShadow=true;g.add(chassis);
  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.65,.75,2.05),glassMat);cabin.position.set(0,1.38,-.15);g.add(cabin);
- const tireMat=mat(0x111419,.95);for(const x1 of [-1.12,1.12])for(const z1 of [-1.35,1.35]){const t=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.25,16),tireMat);t.rotation.z=Math.PI/2;t.position.set(x1,.42,z1);g.add(t)}
+ const tireMat=mat(0x111419,.95);g.userData.wheels=[];for(const x1 of [-1.12,1.12])for(const z1 of [-1.35,1.35]){const t=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.25,16),tireMat);t.rotation.z=Math.PI/2;t.position.set(x1,.42,z1);g.add(t);g.userData.wheels.push(t)}
  const light=mat(0xffe8b5,.25);for(const x1 of [-.72,.72]){const l=new THREE.Mesh(new THREE.BoxGeometry(.42,.16,.06),light);l.position.set(x1,.83,2.14);g.add(l)}
  g.position.set(x,0,z);scene.add(g);cars.push(g);return g;
 }
 car=makeCar(8,5,0x2f91c9);makeCar(-14,-12,0xd9a23c);makeCar(22,-30,0x8b72c9);
 function nearestCar(){let best=null,dist=5;for(const c of cars){const d=c.position.distanceTo(local.position);if(d<dist){best=c;dist=d}}return best}
-function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;document.querySelector("#mode").textContent="ON FOOT";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
+function toggleCar(){if(inCar){inCar=false;local.visible=true;local.position.x=car.position.x+3;local.position.z=car.position.z;car=null;carSpeed=0;document.querySelector("#mode").textContent="ON FOOT";document.querySelector("#speed").textContent="0";toast("차량에서 내렸습니다");return}const c=nearestCar();if(c){car=c;inCar=true;carSpeed=0;local.visible=false;document.querySelector("#mode").textContent="DRIVING";toast("차량에 탑승했습니다")}else toast("가까운 차량이 없습니다")}
 function toast(t){const e=document.querySelector("#toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,1700)}
 function connect(){
  if(!serverUrl){document.querySelector("#connection").textContent="로컬 프리뷰";document.querySelector("#dot").style.background="#ffb84d";return}
@@ -161,7 +162,20 @@ function animate(now){
  requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;frames++;fpsTime+=dt;if(fpsTime>1){document.querySelector("#fps").textContent=Math.round(frames/fpsTime);frames=0;fpsTime=0}
  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
  const speed=keys.shift?15:8;
- if(inCar&&car){car.rotation.y=heading;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));car.position.addScaledVector(dir,forward*speed*1.65*dt);car.position.x+=Math.cos(heading)*side*speed*.7*dt;car.position.z-=Math.sin(heading)*side*speed*.7*dt}
+ if(inCar&&car){
+  const throttle=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  if(keys.space||((carSpeed>0&&throttle<0)||(carSpeed<0&&throttle>0))){carSpeed*=Math.max(0,1-4.8*dt);if(keys.space)carSpeed*=Math.max(0,1-5.5*dt)}
+  else carSpeed+=throttle*(keys.shift?23:16)*dt;
+  carSpeed=Math.max(-9,Math.min(keys.shift?31:23,carSpeed));
+  if(!throttle&&!keys.space)carSpeed*=Math.max(0,1-.72*dt);
+  heading+=side*(.45+Math.min(Math.abs(carSpeed),25)*.035)*Math.sign(carSpeed||1)*dt;
+  const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
+  const old=car.position.clone();car.position.addScaledVector(dir,carSpeed*dt);
+  const hit=solidBlocks.some(b=>Math.abs(car.position.x-b.x)<b.w/2+1.25&&Math.abs(car.position.z-b.z)<b.d/2+2.25);
+  if(hit){car.position.copy(old);carSpeed*=-.18;toast("건물과 충돌했습니다")}
+  for(const wheel of car.userData.wheels)wheel.rotation.x-=carSpeed*dt*1.8;
+  car.rotation.y=heading;document.querySelector("#speed").textContent=Math.round(Math.abs(carSpeed)*3.6);
+ }
  else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));local.position.addScaledVector(dir,forward*speed*dt);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
  const target=inCar&&car?car.position:local.position;
  const camDir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
