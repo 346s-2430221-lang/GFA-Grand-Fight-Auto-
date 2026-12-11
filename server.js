@@ -64,6 +64,39 @@ const profiles = new Map();
 const profileIds = new Map();
 const lastProfileSave = new Map();
 const shotTimes = new Map();
+const parties = new Map();
+const socketParty = new Map();
+const pendingPartyInvites = new Map();
+const lastPartyBroadcast = new Map();
+const PARTY_LIMIT = 4;
+const partyId = () => "P-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+const partyPayload = (party) => ({
+  id: party.id, leaderId: party.leader,
+  members: [...party.members].map(id => {
+    const p = players.get(id);
+    return p ? { id, name: p.name, x: p.x, z: p.z, leader: id === party.leader } : null;
+  }).filter(Boolean)
+});
+const broadcastParty = (party) => {
+  if (!party) return;
+  const payload = partyPayload(party);
+  for (const id of party.members) io.to(id).emit("party:update", payload);
+};
+const leaveParty = (socketId) => {
+  const id = socketParty.get(socketId);
+  if (!id) return;
+  const party = parties.get(id);
+  socketParty.delete(socketId);
+  if (!party) return;
+  party.members.delete(socketId);
+  if (!party.members.size) {
+    parties.delete(id);
+    lastPartyBroadcast.delete(id);
+    return;
+  }
+  if (party.leader === socketId) party.leader = party.members.values().next().value;
+  broadcastParty(party);
+};
 const weaponRules = { pulse: { cooldown: 420, range: 42, damage: 18 }, burst: { cooldown: 720, range: 55, damage: 12 }, shock: { cooldown: 1100, range: 24, damage: 34 } };
 const cleanName = (value) => String(value || "Player").replace(/[<>]/g, "").trim().slice(0, 16) || "Player";
 const clamp = (n, min, max) => Math.max(min, Math.min(max, Number(n) || 0));
@@ -139,6 +172,14 @@ io.on("connection", (socket) => {
       persistSocketProfile(socket.id);
     }
     socket.broadcast.emit("player:update", p);
+    const partyIdForPlayer = socketParty.get(socket.id);
+    if (partyIdForPlayer) {
+      const party = parties.get(partyIdForPlayer), now = Date.now();
+      if (party && now - (lastPartyBroadcast.get(partyIdForPlayer) || 0) >= 250) {
+        lastPartyBroadcast.set(partyIdForPlayer, now);
+        broadcastParty(party);
+      }
+    }
     if (p.vehicle && fuelBeforeUpdate > 0 && account.fuel <= 0) socket.emit("economy:notice", "연료가 부족합니다. 주유소로 이동하세요.");
     sendEconomy(socket, account);
   });
@@ -367,6 +408,61 @@ io.on("connection", (socket) => {
     socket.emit("economy:notice", "이미 같은 서버에 있어요. 친구와 함께 도시를 탐험하세요!");
   });
 
+  socket.on("party:create", () => {
+    if (socketParty.has(socket.id)) return socket.emit("economy:notice", "이미 파티에 가입되어 있습니다.");
+    const party = { id: partyId(), leader: socket.id, members: new Set([socket.id]), createdAt: Date.now() };
+    parties.set(party.id, party);
+    socketParty.set(socket.id, party.id);
+    broadcastParty(party);
+    socket.emit("economy:notice", "파티를 만들었습니다! 친구를 초대해 보세요.");
+  });
+
+  socket.on("party:invite", (rawFriendId) => {
+    const partyIdForPlayer = socketParty.get(socket.id), party = parties.get(partyIdForPlayer);
+    const friendId = String(rawFriendId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    const account = profiles.get(socket.id);
+    if (!party || party.leader !== socket.id) return socket.emit("economy:notice", "파티장만 친구를 초대할 수 있습니다.");
+    if (party.members.size >= PARTY_LIMIT) return socket.emit("economy:notice", "파티는 최대 4명까지 가능합니다.");
+    if (!account?.friends.includes(friendId)) return socket.emit("economy:notice", "친구 목록에 있는 사람만 초대할 수 있습니다.");
+    const targetSocketId = [...profileIds.entries()].find(([, id]) => id === friendId)?.[0];
+    if (!targetSocketId || !players.has(targetSocketId)) return socket.emit("economy:notice", "친구가 현재 오프라인입니다.");
+    if (socketParty.has(targetSocketId)) return socket.emit("economy:notice", "친구가 이미 다른 파티에 있습니다.");
+    pendingPartyInvites.set(targetSocketId, { partyId: party.id, from: socket.id, expiresAt: Date.now() + 60000 });
+    io.to(targetSocketId).emit("party:inviteReceived", { partyId: party.id, from: socket.id, name: players.get(socket.id)?.name || "파티장" });
+    socket.emit("economy:notice", "친구에게 파티 초대를 보냈습니다.");
+  });
+
+  socket.on("party:accept", (rawPartyId) => {
+    const invite = pendingPartyInvites.get(socket.id);
+    const party = parties.get(String(rawPartyId || ""));
+    if (!invite || invite.partyId !== rawPartyId || invite.expiresAt < Date.now() || !party) {
+      pendingPartyInvites.delete(socket.id);
+      return socket.emit("economy:notice", "파티 초대가 만료되었거나 취소되었습니다.");
+    }
+    if (socketParty.has(socket.id)) return socket.emit("economy:notice", "먼저 현재 파티에서 나가 주세요.");
+    if (party.members.size >= PARTY_LIMIT) return socket.emit("economy:notice", "파티 인원이 가득 찼습니다.");
+    pendingPartyInvites.delete(socket.id);
+    party.members.add(socket.id);
+    socketParty.set(socket.id, party.id);
+    broadcastParty(party);
+    io.to(invite.from).emit("economy:notice", (players.get(socket.id)?.name || "친구") + "님이 파티에 참가했습니다.");
+  });
+
+  socket.on("party:leave", () => {
+    leaveParty(socket.id);
+    socket.emit("party:update", null);
+    socket.emit("economy:notice", "파티에서 나왔습니다.");
+  });
+
+  socket.on("party:chat", (rawMessage) => {
+    const id = socketParty.get(socket.id), party = parties.get(id), player = players.get(socket.id);
+    if (!party || !player) return;
+    const message = String(rawMessage || "").replace(/[<>]/g, "").trim().slice(0, 120);
+    if (!message) return;
+    const payload = { name: player.name, text: message, at: Date.now() };
+    for (const memberId of party.members) io.to(memberId).emit("party:chat", payload);
+  });
+
   socket.on("chat:send", (message) => {
     const p = players.get(socket.id);
     if (!p) return;
@@ -375,6 +471,9 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
+    leaveParty(socket.id);
+    pendingPartyInvites.delete(socket.id);
+    for (const [targetId, invite] of pendingPartyInvites) if (invite.from === socket.id) pendingPartyInvites.delete(targetId);
     persistSocketProfile(socket.id);
     players.delete(socket.id);
     profiles.delete(socket.id);
