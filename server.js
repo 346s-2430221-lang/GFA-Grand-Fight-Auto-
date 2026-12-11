@@ -15,7 +15,9 @@ app.get("/", (_req, res) => res.json({
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
 const players = new Map();
-const profiles = new Map();\nconst shotTimes = new Map();\nconst weaponRules = { pulse: { cooldown: 420, range: 42, damage: 18 }, burst: { cooldown: 720, range: 55, damage: 12 }, shock: { cooldown: 1100, range: 24, damage: 34 } };
+const profiles = new Map();
+const shotTimes = new Map();
+const weaponRules = { pulse: { cooldown: 420, range: 42, damage: 18 }, burst: { cooldown: 720, range: 55, damage: 12 }, shock: { cooldown: 1100, range: 24, damage: 34 } };
 const cleanName = (value) => String(value || "Player").replace(/[<>]/g, "").trim().slice(0, 16) || "Player";
 const clamp = (n, min, max) => Math.max(min, Math.min(max, Number(n) || 0));
 const dealer = { x: -27, z: 23 };
@@ -23,7 +25,7 @@ const gasStation = { x: 27, z: 23 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sendEconomy = (socket, profile) => socket.emit("economy:update", {
   cash: profile.cash, fuel: Math.round(profile.fuel * 10) / 10,
-  vehicles: [...profile.vehicles], mission: profile.mission
+  vehicles: [...profile.vehicles], mission: profile.mission, job: profile.job
 });
 
 io.on("connection", (socket) => {
@@ -36,7 +38,7 @@ io.on("connection", (socket) => {
     vehicle: false,
     updatedAt: Date.now()
   };
-  const profile = { cash: 1200, fuel: 100, vehicles: ["starter"], mission: null, lastFuelAt: Date.now() };
+  const profile = { cash: 1200, fuel: 100, vehicles: ["starter"], mission: null, job: null, lastFuelAt: Date.now() };
   players.set(socket.id, player);
   profiles.set(socket.id, profile);
   socket.emit("world:init", Array.from(players.values()));
@@ -91,6 +93,47 @@ io.on("connection", (socket) => {
     socket.emit("economy:notice", `연료 ${Math.round(units)}%를 충전했습니다. (${units * 2}G)`);
   });
 
+
+  socket.on("job:start", (jobType) => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account) return;
+    if (distance(p, { x: 0, z: 0 }) > 18) {
+      return socket.emit("economy:notice", "시청 앞 직업 안내소에서 신청할 수 있습니다.");
+    }
+    if (account.job) return socket.emit("economy:notice", "이미 진행 중인 일이 있습니다.");
+    const routes = [
+      { x: 90, z: 0 }, { x: 0, z: 90 }, { x: -90, z: 42 },
+      { x: 84, z: -84 }, { x: -42, z: -90 }
+    ];
+    const target = routes[Math.floor(Math.random() * routes.length)];
+    const jobs = {
+      taxi: { title: "택시 운행", reward: 450, description: "승객 목적지까지 이동하세요." },
+      delivery: { title: "택배 배송", reward: 320, description: "배송 지점에 물품을 전달하세요." }
+    };
+    const selected = jobs[jobType];
+    if (!selected) return;
+    account.job = {
+      id: jobType, title: selected.title, reward: selected.reward,
+      target, startedAt: Date.now()
+    };
+    sendEconomy(socket, account);
+    socket.emit("economy:notice", selected.title + " 시작! 목적지까지 이동하세요.");
+  });
+
+  socket.on("job:complete", () => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account || !account.job) return;
+    if (distance(p, account.job.target) > 13) {
+      return socket.emit("economy:notice", "목적지 표시 지점에 도착해야 완료할 수 있습니다.");
+    }
+    const completed = account.job;
+    const reward = completed.reward;
+    account.cash += reward;
+    account.job = null;
+    sendEconomy(socket, account);
+    socket.emit("economy:notice", completed.title + " 완료! " + reward + "G를 받았습니다.");
+  });
+
   socket.on("mission:start", () => {
     const p = players.get(socket.id), account = profiles.get(socket.id);
     if (!p || !account) return;
@@ -111,7 +154,37 @@ io.on("connection", (socket) => {
     socket.emit("economy:notice", `임무 완료! ${reward}G를 획득했습니다.`);
   });
 
-  socket.on("combat:shoot", (data = {}) => {\n    const shooter = players.get(socket.id);\n    if (!shooter || shooter.vehicle || !data || typeof data !== "object") return;\n    const rule = weaponRules[data.weapon];\n    if (!rule) return;\n    const now = Date.now(), previous = shotTimes.get(socket.id) || 0;\n    if (now - previous < rule.cooldown) return;\n    shotTimes.set(socket.id, now);\n    const dx = clamp(data.dx, -1, 1), dz = clamp(data.dz, -1, 1);\n    const magnitude = Math.hypot(dx, dz);\n    if (magnitude < 0.8) return;\n    const direction = { x: dx / magnitude, z: dz / magnitude };\n    const shot = { x: shooter.x, y: 1.5, z: shooter.z, dx: direction.x, dz: direction.z, weapon: data.weapon };\n    socket.broadcast.emit("combat:shot", shot);\n    for (const [id, target] of players) {\n      if (id === socket.id || target.vehicle) continue;\n      if (target.health <= 0 && now < target.respawnAt) continue;\n      const vx = target.x - shooter.x, vz = target.z - shooter.z;\n      const along = vx * direction.x + vz * direction.z;\n      const perpendicular = Math.abs(vx * direction.z - vz * direction.x);\n      if (along > 1.5 && along <= rule.range && perpendicular < 1.7) {\n        target.health = Math.max(0, target.health - rule.damage);\n        if (target.health === 0) { target.respawnAt = now + 2500; target.health = 100; }\n        io.to(id).emit("combat:tag", { shooter: socket.id, target: id });\n        socket.emit("combat:tag", { shooter: socket.id, target: id });\n        break;\n      }\n    }\n  });\n\n  socket.on("chat:send", (message) => {
+  socket.on("combat:shoot", (data = {}) => {
+    const shooter = players.get(socket.id);
+    if (!shooter || shooter.vehicle || !data || typeof data !== "object") return;
+    const rule = weaponRules[data.weapon];
+    if (!rule) return;
+    const now = Date.now(), previous = shotTimes.get(socket.id) || 0;
+    if (now - previous < rule.cooldown) return;
+    shotTimes.set(socket.id, now);
+    const dx = clamp(data.dx, -1, 1), dz = clamp(data.dz, -1, 1);
+    const magnitude = Math.hypot(dx, dz);
+    if (magnitude < 0.8) return;
+    const direction = { x: dx / magnitude, z: dz / magnitude };
+    const shot = { x: shooter.x, y: 1.5, z: shooter.z, dx: direction.x, dz: direction.z, weapon: data.weapon };
+    socket.broadcast.emit("combat:shot", shot);
+    for (const [id, target] of players) {
+      if (id === socket.id || target.vehicle) continue;
+      if (target.health <= 0 && now < target.respawnAt) continue;
+      const vx = target.x - shooter.x, vz = target.z - shooter.z;
+      const along = vx * direction.x + vz * direction.z;
+      const perpendicular = Math.abs(vx * direction.z - vz * direction.x);
+      if (along > 1.5 && along <= rule.range && perpendicular < 1.7) {
+        target.health = Math.max(0, target.health - rule.damage);
+        if (target.health === 0) { target.respawnAt = now + 2500; target.health = 100; }
+        io.to(id).emit("combat:tag", { shooter: socket.id, target: id });
+        socket.emit("combat:tag", { shooter: socket.id, target: id });
+        break;
+      }
+    }
+  });
+
+  socket.on("chat:send", (message) => {
     const p = players.get(socket.id);
     if (!p) return;
     const text = String(message || "").replace(/[<>]/g, "").trim().slice(0, 120);
@@ -120,7 +193,8 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     players.delete(socket.id);
-    profiles.delete(socket.id);\n    shotTimes.delete(socket.id);
+    profiles.delete(socket.id);
+    shotTimes.delete(socket.id);
     io.emit("player:leave", socket.id);
   });
 });
