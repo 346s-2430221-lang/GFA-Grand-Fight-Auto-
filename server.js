@@ -97,7 +97,7 @@ const leaveParty = (socketId) => {
   if (party.leader === socketId) party.leader = party.members.values().next().value;
   broadcastParty(party);
 };
-const weaponRules = { pulse: { cooldown: 420, range: 42, damage: 18 }, burst: { cooldown: 720, range: 55, damage: 12 }, shock: { cooldown: 1100, range: 24, damage: 34 } };
+const weaponRules = { pulse: { cooldown: 420, range: 42, damage: 18 }, burst: { cooldown: 720, range: 55, damage: 12 }, shock: { cooldown: 1100, range: 24, damage: 34 }, prism: { cooldown: 900, range: 32, damage: 10 }, nova: { cooldown: 1400, range: 18, damage: 20 } };
 const cleanName = (value) => String(value || "Player").replace(/[<>]/g, "").trim().slice(0, 16) || "Player";
 const clamp = (n, min, max) => Math.max(min, Math.min(max, Number(n) || 0));
 const dealer = { x: -27, z: 23 };
