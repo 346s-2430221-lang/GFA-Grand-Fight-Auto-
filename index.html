@@ -62,6 +62,13 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
       <div style="display:flex;gap:5px;margin:7px 0"><input id="friendCodeInput" maxlength="64" placeholder="친구 코드 입력"><button id="addFriend" style="font-size:10px">요청</button></div>
       <div id="friendRequests" style="font-size:10px;color:#ffd27a"></div>
       <div id="friendList" style="max-height:110px;overflow:auto;font-size:10px"></div>
+      <div style="border-top:1px solid #ffffff20;margin:8px 0;padding-top:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:11px">PARTY · 최대 4명</b><button id="partyCreate" style="padding:5px 8px;font-size:9px">파티 만들기</button><button id="partyLeave" style="display:none;padding:5px 8px;font-size:9px;background:#78404a">나가기</button></div>
+        <div id="partyStatus" style="font-size:10px;color:#b9cce0;margin:5px 0">파티가 없습니다.</div>
+        <div id="partyMembers" style="max-height:85px;overflow:auto;font-size:10px"></div>
+        <div id="partyChatMessages" style="height:58px;overflow:auto;border-top:1px solid #ffffff16;margin-top:5px;padding:5px;font-size:10px"></div>
+        <form id="partyChatForm" style="display:none;gap:5px;margin-top:4px"><input id="partyChatInput" maxlength="120" placeholder="파티 채팅..."><button style="padding:6px 8px;font-size:9px">전송</button></form>
+      </div>
     </div>
     <div id="messages"></div><form id="chatform"><input id="chatinput" maxlength="120" placeholder="도시 채팅..."><button>전송</button></form>
   </div>
@@ -264,7 +271,28 @@ function makeAvatar(color=0x42d9ff){
 }
 const local=makeAvatar(0x42d9ff);scene.add(local);local.position.set(0,0,0);
 const remote=new Map();
-function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player"}
+const partyMemberIds=new Set();
+function setPartyTag(g,label){
+ if(!g)return;
+ let sprite=g.userData.partyLabel;
+ if(!label){
+  if(sprite){g.remove(sprite);sprite.material.map?.dispose();sprite.material.dispose();g.userData.partyLabel=null}
+  return;
+ }
+ if(!sprite){
+  const canvas=document.createElement("canvas");canvas.width=512;canvas.height=128;
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false});
+  sprite=new THREE.Sprite(material);sprite.position.set(0,2.75,0);sprite.scale.set(2.7,.68,1);sprite.userData.canvas=canvas;
+  g.add(sprite);g.userData.partyLabel=sprite;
+ }
+ const canvas=sprite.userData.canvas,ctx=canvas.getContext("2d");
+ ctx.clearRect(0,0,512,128);ctx.fillStyle="rgba(7,18,32,.82)";ctx.beginPath();ctx.roundRect(8,8,496,112,28);ctx.fill();
+ ctx.fillStyle="#76e5ff";ctx.font="bold 48px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,256,65);
+ sprite.material.map.needsUpdate=true;sprite.visible=true;
+}
+const local=makeAvatar(0x42d9ff);scene.add(local);local.position.set(0,0,0);
+function addRemote(p){if(p.id===socket?.id)return;let g=remote.get(p.id);if(!g){g=makeAvatar(new THREE.Color(p.color||"#ffb84d"));scene.add(g);remote.set(p.id,g)}g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;g.userData.name=p.name||"Player";if(partyMemberIds.has(p.id)){const member=currentParty?.members.find(m=>m.id===p.id);setPartyTag(g,(member?.leader?"★ ":"")+(member?.name||p.name||"파티원"))}}
 function removeRemote(id){const g=remote.get(id);if(g){scene.remove(g);remote.delete(id)}}
 let socket=null,playerName="Player",serverUrl=localStorage.getItem("gtf-server")||"",joined=false;
 let playerId=localStorage.getItem("gtf-player-id");
@@ -434,6 +462,9 @@ function connect(){
  socket.on("friend:accepted",data=>{toast(data.name+"님과 친구가 되었습니다");socket.emit("friend:list")});
  socket.on("friend:inviteReceived",data=>showFriendInvite(data));
  socket.on("friend:inviteAccepted",data=>toast(data.name+"님이 초대를 수락했습니다"));
+ socket.on("party:update",renderParty);
+ socket.on("party:inviteReceived",showPartyInvite);
+ socket.on("party:chat",m=>addPartyChat(m.name,m.text));
  socket.on("economy:update",renderEconomy);
  socket.on("economy:notice",toast);
 }
@@ -443,10 +474,43 @@ function renderFriends(list){
  list.forEach(friend=>{
   const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #ffffff12";
   const label=document.createElement("span");label.style.flex="1";label.textContent=(friend.online?"🟢 ":"⚪ ")+friend.name;
-  const invite=document.createElement("button");invite.textContent="초대";invite.style.cssText="padding:4px 7px;font-size:9px";invite.disabled=!friend.online;invite.onclick=()=>socket?.emit("friend:invite",friend.id);
-  row.append(label,invite);box.append(row);
+  const invite=document.createElement("button");invite.textContent="접속";invite.style.cssText="padding:4px 7px;font-size:9px";invite.disabled=!friend.online;invite.onclick=()=>socket?.emit("friend:invite",friend.id);
+  const partyInvite=document.createElement("button");partyInvite.textContent="파티";partyInvite.style.cssText="padding:4px 7px;font-size:9px";partyInvite.disabled=!friend.online||!currentParty||currentParty.leaderId!==socket?.id||currentParty.members.length>=4;partyInvite.onclick=()=>socket?.emit("party:invite",friend.id);
+  row.append(label,invite,partyInvite);box.append(row);
  });
 }
+function renderParty(party){
+ const status=document.querySelector("#partyStatus"),members=document.querySelector("#partyMembers");
+ members.replaceChildren();
+ if(!party){
+  currentParty=null;partyMemberIds.clear();setPartyTag(local,null);for(const g of remote.values())setPartyTag(g,null);
+  status.textContent="파티가 없습니다.";document.querySelector("#partyCreate").style.display="inline-block";document.querySelector("#partyLeave").style.display="none";document.querySelector("#partyChatForm").style.display="none";return;
+ }
+ currentParty=party;partyMemberIds.clear();
+ status.textContent="파티 코드 "+party.id+" · "+party.members.length+"/4명"+(party.leaderId===socket?.id?" · 파티장":"");
+ document.querySelector("#partyCreate").style.display="none";document.querySelector("#partyLeave").style.display="inline-block";document.querySelector("#partyChatForm").style.display="flex";
+ for(const member of party.members){
+  partyMemberIds.add(member.id);
+  const g=member.id===socket?.id?local:remote.get(member.id);
+  if(g)setPartyTag(g,(member.leader?"★ ":"")+member.name);
+  const row=document.createElement("div");row.style.cssText="padding:3px 0;color:#dce9f8";
+  row.textContent=(member.leader?"👑 ":"• ")+member.name+"  ·  X "+Math.round(member.x)+" / Z "+Math.round(member.z);
+  members.append(row);
+ }
+ for(const [id,g] of remote)if(!partyMemberIds.has(id))setPartyTag(g,null);
+}
+function addPartyChat(name,message){
+ const box=document.querySelector("#partyChatMessages"),row=document.createElement("div"),b=document.createElement("b");
+ b.textContent=name+": ";row.append(b,document.createTextNode(message));box.append(row);box.scrollTop=box.scrollHeight;
+ while(box.children.length>20)box.firstChild.remove();
+}
+function showPartyInvite(data){
+ const box=document.querySelector("#friendRequests"),row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:5px;margin:4px 0";
+ const label=document.createElement("span");label.style.flex="1";label.textContent=data.name+" 파티 초대";
+ const accept=document.createElement("button");accept.textContent="참가";accept.style.cssText="padding:4px 7px;font-size:9px";accept.onclick=()=>{socket?.emit("party:accept",data.partyId);row.remove()};
+ row.append(label,accept);box.append(row);document.querySelector("#friendsPanel").style.display="block";
+}
+let currentParty=null;
 function showFriendRequest(data){
  const box=document.querySelector("#friendRequests");const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;gap:5px;margin:4px 0";
  const label=document.createElement("span");label.style.flex="1";label.textContent=data.name+" 친구 요청";
@@ -467,6 +531,12 @@ function updateJobDistance(){const j=economy.job;const target=inCar&&car?car.pos
 function showShot(data){const origin=new THREE.Vector3(data.x,data.y,data.z),dir=new THREE.Vector3(data.dx,0,data.dz).normalize(),cfg=weaponCatalog[data.weapon]||weaponCatalog.pulse;const beam=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,Math.min(cfg.range,22),8),glow(cfg.color));beam.position.copy(origin).addScaledVector(dir,Math.min(cfg.range,22)/2);beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);scene.add(beam);setTimeout(()=>scene.remove(beam),130)}
 function fireWeapon(){if(!joined||inCar)return;const cfg=weaponCatalog[equippedWeapon],now=performance.now();if(now-lastShot<cfg.cooldown)return;lastShot=now;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));const origin={x:local.position.x+dir.x*.9,y:1.5,z:local.position.z+dir.z*.9};showShot({...origin,dx:dir.x,dz:dir.z,weapon:equippedWeapon});if(socket?.connected)socket.emit("combat:shoot",{x:origin.x,y:origin.y,z:origin.z,dx:dir.x,dz:dir.z,weapon:equippedWeapon})}
 function addMessage(name,text){const el=document.createElement("div");const b=document.createElement("b");b.textContent=name+": ";el.append(b,document.createTextNode(text));const box=document.querySelector("#messages");box.append(el);box.scrollTop=box.scrollHeight;while(box.children.length>30)box.firstChild.remove()}
+document.querySelector("#partyCreate").addEventListener("click",()=>socket?.connected?socket.emit("party:create"):toast("온라인 서버에 연결해 주세요"));
+document.querySelector("#partyLeave").addEventListener("click",()=>socket?.emit("party:leave"));
+document.querySelector("#partyChatForm").addEventListener("submit",e=>{
+ e.preventDefault();const input=document.querySelector("#partyChatInput"),message=input.value.trim();
+ if(message&&socket?.connected){socket.emit("party:chat",message);input.value=""}
+});
 document.querySelector("#friendsToggle").addEventListener("click",()=>{
  const panel=document.querySelector("#friendsPanel");panel.style.display=panel.style.display==="none"?"block":"none";
  if(socket?.connected)socket.emit("friend:list");
