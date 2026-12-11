@@ -82,7 +82,7 @@ input{min-width:0;flex:1}button{cursor:pointer;background:#146b91;border-color:#
   <div id="economyPanel" class="panel">
     CASH · <strong id="cash">1,200G</strong><br>
     FUEL · <strong id="fuel">100%</strong><br>
-    ITEMS · <strong id="inventoryCount">0</strong>개 · HOTEL <strong id="hotelStays">0</strong>회
+    ITEMS · <strong id="inventoryCount">0</strong>개 · HOTEL <strong id="hotelStays">0</strong>회<br>HOME · <strong id="houseStatus">미보유</strong>
     <div id="activityStats" style="color:#b9cce0;font-size:10px">☕ 카페 0회 · 🎮 아케이드 0회 · 최고 0점</div>
     <div id="inventoryList" style="color:#b9cce0;font-size:10px"></div>
     <div style="border-top:1px solid #ffffff20;margin:6px 0"></div>
@@ -464,7 +464,8 @@ const facilities=[
  {name:"GTF BUSINESS CENTER",x:-21,z:63,kind:"office",roomX:680},
  {name:"GTF CITY HALL",x:21,z:63,kind:"office",roomX:720},
  {name:"GTF CITY CAFE",x:63,z:-21,kind:"cafe",roomX:760},
- {name:"GTF ARCADE",x:63,z:63,kind:"arcade",roomX:800}
+ {name:"GTF ARCADE",x:63,z:63,kind:"arcade",roomX:800},
+ {name:"MY CITY HOME",x:105,z:21,kind:"home",roomX:840}
 ];
 facilities.forEach(p=>locations.push({...p,type:"facility"}));
 const roomGroups=new Map();let activeFacility=null,storedVehicle=null;
@@ -489,7 +490,14 @@ function buildInterior(p){
   add(1.4,.7,1.4,planter,x,.35,9);
   const plant=new THREE.Mesh(new THREE.SphereGeometry(.8,8,7),leaf);plant.position.set(x,1.25,9);g.add(plant);
  }
- if(p.kind==="mall"){
+ if(p.kind==="home"){
+  const accent=p.homeStyle==="neon"?0x9b5cff:p.homeStyle==="cozy"?0xc58b54:0x5bb8d6;
+  add(7,.5,5,mat(0x344653,.7),-5,.3,-3);add(7,1.5,3,mat(p.homeStyle==="cozy"?0x986c55:0x526b82,.8),-5,1.2,-3);
+  add(4,1.1,2.2,mat(0x344653,.75),5,.55,-3);add(4,.16,2.2,glow(accent),5,1.18,-3);
+  add(3,2.4,.18,mat(0x263c4a,.4,.5),0,1.2,-11.5);add(2.6,1.5,.08,glow(accent),0,1.5,-11.35);
+  add(2,.7,2,mat(0x5d6872,.8),-8,.35,7);add(1.5,1.2,1.5,mat(0x47785d,.8),-8,1.2,7);
+  for(const x of [-7,0,7]){const lamp=new THREE.PointLight(accent,.8,12);lamp.position.set(x,8,0);g.add(lamp)}
+ }else if(p.kind==="mall"){
   for(let side of [-1,1])for(let i=0;i<3;i++){const x=side*8,z=-6+i*6;add(5,3,3,mat([0x28a9a0,0x548ee8,0xd66d91][i],.45,.15),x,1.5,z);add(4.2,1.2,.12,glow([0x28d7c5,0x75aaff,0xff8db5][i]),x,3.2,z-1.58)}
   add(5,.15,5,mat(0xe5e8eb,.3,.3),0,.1,0);
  }else if(p.kind==="hotel"){
@@ -530,7 +538,8 @@ document.querySelector("#arcadeClose").addEventListener("click",()=>{if(arcadeRu
 function enterFacility(p){
  if(activeFacility){toast("이미 실내에 있습니다");return}
  if(inCar){toast("차량에서 내린 뒤 입장하세요");return}
- buildInterior(p);activeFacility=p;
+ if(p.kind==="home"&&!economy.houseOwned){toast("내 집을 먼저 구매해야 입장할 수 있습니다");return}
+ p.homeStyle=economy.houseStyle||"modern";buildInterior(p);activeFacility=p;
  local.position.set(p.roomX,0,528);heading=0;
  document.querySelector("#servicePanel").style.display="none";
  toast(p.name+" 실내에 입장했습니다 · F 키로 나가기");
@@ -570,6 +579,15 @@ function interact(){
   }
   if(best.kind==="arcade"){
    const game=document.createElement("button");game.textContent="아케이드 게임 시작 🎮";game.onclick=()=>{document.querySelector("#servicePanel").style.display="none";openArcade()};actions.appendChild(game);
+  }
+  if(best.kind==="office"&&best.name==="GTF CITY HALL"){
+   const buyHome=document.createElement("button");buyHome.textContent="개인 주택 구매 · 900G";buyHome.onclick=()=>socket?.connected?socket.emit("house:buy"):toast("온라인 서버 연결 후 이용할 수 있습니다");actions.appendChild(buyHome);
+   const homeInfo=document.createElement("div");homeInfo.textContent="내 집은 도시 외곽 주택 구역에 마련됩니다.";homeInfo.style.cssText="font-size:10px;color:#b9cce0;padding:5px";actions.appendChild(homeInfo);
+  }
+  if(best.kind==="home"&&economy.houseOwned){
+   for(const style of [{id:"modern",label:"모던"},{id:"cozy",label:"아늑한"},{id:"neon",label:"네온"}]){
+    const decorate=document.createElement("button");decorate.textContent="인테리어: "+style.label+" · 100G";decorate.onclick=()=>socket?.connected?socket.emit("house:decorate",style.id):toast("온라인 서버 연결 후 이용할 수 있습니다");actions.appendChild(decorate);
+   }
   }
   if(best.kind==="hotel"){
    const stay=document.createElement("button");stay.textContent="객실 숙박 · 100G";
@@ -743,7 +761,7 @@ function applyLocalAppearance(){const appearance={skin:document.querySelector("#
 ["avatarSkin","avatarShirt","avatarHair","avatarPants"].forEach(id=>document.querySelector("#"+id).addEventListener("change",()=>applyLocalAppearance()));
 function snapshot(){return{x:inCar&&car?car.position.x:local.position.x,z:inCar&&car?car.position.z:local.position.z,y:0,heading,name:playerName,vehicle:inCar,appearance:currentAppearance(),emote:activeEmote}}
 function updateCount(){document.querySelector("#count").textContent=remote.size+1}
-function renderEconomy(data){economy={...economy,...data};arcadeBest=economy.arcadeBest||0;document.querySelector("#activityStats").textContent="☕ 카페 "+(economy.coffeeCount||0)+"회 · 🎮 아케이드 "+(economy.arcadePlays||0)+"회 · 최고 "+arcadeBest+"점";const arcadeBestEl=document.querySelector("#arcadeBest");if(arcadeBestEl)arcadeBestEl.textContent=arcadeBest;document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";const inv=economy.inventory||[];document.querySelector("#inventoryCount").textContent=inv.reduce((n,item)=>n+item.count,0);document.querySelector("#hotelStays").textContent=economy.hotelStays||0;document.querySelector("#inventoryList").textContent=inv.length?inv.map(item=>item.label+" ×"+item.count).join(" · "):"보유 아이템 없음";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const m=economy.mission;document.querySelector("#missionText").textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance();updateJobDistance()}
+function renderEconomy(data){economy={...economy,...data};arcadeBest=economy.arcadeBest||0;document.querySelector("#activityStats").textContent="☕ 카페 "+(economy.coffeeCount||0)+"회 · 🎮 아케이드 "+(economy.arcadePlays||0)+"회 · 최고 "+arcadeBest+"점";const arcadeBestEl=document.querySelector("#arcadeBest");if(arcadeBestEl)arcadeBestEl.textContent=arcadeBest;document.querySelector("#cash").textContent=Math.floor(economy.cash).toLocaleString("ko-KR")+"G";document.querySelector("#fuel").textContent=Math.floor(economy.fuel)+"%";const inv=economy.inventory||[];document.querySelector("#inventoryCount").textContent=inv.reduce((n,item)=>n+item.count,0);document.querySelector("#hotelStays").textContent=economy.hotelStays||0;document.querySelector("#inventoryList").textContent=inv.length?inv.map(item=>item.label+" ×"+item.count).join(" · "):"보유 아이템 없음";for(const id of economy.vehicles||[]){if(id!=="starter"&&!spawnedOwned.has(id)){spawnedOwned.add(id);makeCar(-27+(spawnedOwned.size-1)*5,35,id==="sport"?0x9b65d8:0x4eaa83)}}const hs=document.querySelector("#houseStatus");if(hs)hs.textContent=economy.houseOwned?"내 집 보유":"미보유";const m=economy.mission.textContent=m?m.title+" · 목표 X "+m.target.x+", Z "+m.target.z+" · 보상 "+m.reward+"G":"도시를 탐험하고 보상을 받으세요.";document.querySelector("#missionStart").style.display=m?"none":"inline-block";updateMissionDistance();updateJobDistance()}
 function updateMissionDistance(){const m=economy.mission;if(!m){document.querySelector("#missionClaim").style.display="none"}else{const target=inCar&&car?car.position:local.position;const d=Math.hypot(target.x-m.target.x,target.z-m.target.z);document.querySelector("#missionClaim").style.display=d<=14?"inline-block":"none"}updateJobDistance()}
 function updateJobDistance(){const j=economy.job;const target=inCar&&car?car.position:local.position;const button=document.querySelector("#jobClaim");if(!j){button.style.display="none";jobMarker.visible=false;document.querySelector("#jobText").textContent="택시 또는 배달 일을 선택하세요.";document.querySelector("#taxiStart").style.display="inline-block";document.querySelector("#deliveryStart").style.display="inline-block";return}jobMarker.visible=true;jobMarker.position.set(j.target.x,0,j.target.z);const d=Math.hypot(target.x-j.target.x,target.z-j.target.z);button.style.display=d<=13?"inline-block":"none";document.querySelector("#jobText").textContent=j.title+" 진행 중 · 목적지까지 "+Math.round(d)+"m";document.querySelector("#taxiStart").style.display="none";document.querySelector("#deliveryStart").style.display="none"}
 function showShot(data){const origin=new THREE.Vector3(data.x,data.y,data.z),dir=new THREE.Vector3(data.dx,0,data.dz).normalize(),cfg=weaponCatalog[data.weapon]||weaponCatalog.pulse;const beam=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,Math.min(cfg.range,22),8),glow(cfg.color));beam.position.copy(origin).addScaledVector(dir,Math.min(cfg.range,22)/2);beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);scene.add(beam);setTimeout(()=>scene.remove(beam),130)}
