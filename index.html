@@ -398,7 +398,7 @@ document.querySelector("#serverAddress").value=serverUrl;
 let economy={cash:1200,fuel:100,vehicles:["starter"],inventory:[],hotelStays:0,mission:null,job:null};
 const weaponCatalog={pulse:{name:"PULSE",color:0x45ddff,cooldown:420,range:42,damage:18},burst:{name:"BURST",color:0xffbd55,cooldown:720,range:55,damage:12},shock:{name:"SHOCK",color:0xb78cff,cooldown:1100,range:24,damage:34},prism:{name:"PRISM",color:0x6affc8,cooldown:900,range:32,damage:10},nova:{name:"NOVA",color:0xff6be8,cooldown:1400,range:18,damage:20}};let equippedWeapon="pulse",lastShot=0;const projectiles=[];let weaponModel=null;
 const spawnedOwned=new Set(["starter"]);
-const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;
+const keys={};let heading=0,velocityY=0,onGround=true,inCar=false,car=null,sendTimer=0;const moveVelocity=new THREE.Vector3();
 const cars=[];let carSpeed=0;
 const jobMarker=new THREE.Group();
 const markerRing=new THREE.Mesh(new THREE.TorusGeometry(4.2,.22,10,36),glow(0x36e5ff));markerRing.rotation.x=Math.PI/2;markerRing.position.y=.35;jobMarker.add(markerRing);
@@ -805,8 +805,10 @@ function activateGadget(kind){
 }
 document.querySelector("#weapon1").addEventListener("click",()=>selectWeapon("pulse"));document.querySelector("#weapon2").addEventListener("click",()=>selectWeapon("burst"));document.querySelector("#weapon3").addEventListener("click",()=>selectWeapon("shock"));document.querySelector("#weapon4").addEventListener("click",()=>selectWeapon("prism"));document.querySelector("#weapon5").addEventListener("click",()=>selectWeapon("nova"));
 document.querySelector("#name").addEventListener("keydown",e=>{if(e.key==="Enter")document.querySelector("#join").click()});
-addEventListener("keydown",e=>{if(e.key==="1")selectWeapon("pulse");if(e.key==="2")selectWeapon("burst");if(e.key==="3")selectWeapon("shock");if(e.key==="4")selectWeapon("prism");if(e.key==="5")selectWeapon("nova");keys[e.key.toLowerCase()]=true;if(e.key===" "){e.preventDefault();if(onGround&&!inCar){velocityY=8;onGround=false}}if(e.key.toLowerCase()==="e"&&joined)toggleCar();if(e.key.toLowerCase()==="f"&&joined)interact();if(e.key==="Enter"&&e.target.tagName!=="INPUT"){e.preventDefault();document.querySelector("#chatinput").focus()}});
-addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+const isTyping=e=>e.target?.matches?.("input,textarea,select,[contenteditable=true]");
+addEventListener("keydown",e=>{if(isTyping(e))return;const key=e.key.toLowerCase();if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(key))e.preventDefault();if(e.key==="1")selectWeapon("pulse");if(e.key==="2")selectWeapon("burst");if(e.key==="3")selectWeapon("shock");if(e.key==="4")selectWeapon("prism");if(e.key==="5")selectWeapon("nova");keys[key]=true;if(e.key===" "){if(onGround&&!inCar){velocityY=8;onGround=false}}if(key==="e"&&joined)toggleCar();if(key==="f"&&joined)interact();if(e.key==="Enter"){e.preventDefault();document.querySelector("#chatinput").focus()}});
+addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
+addEventListener("blur",()=>{for(const k of Object.keys(keys))keys[k]=false;moveVelocity.set(0,0,0)});
 document.querySelectorAll("[data-key]").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
 document.querySelector("#jump").addEventListener("pointerdown",()=>{if(onGround&&!inCar){velocityY=8;onGround=false}});
 document.querySelector("#enterCar").addEventListener("pointerdown",toggleCar);
@@ -818,8 +820,9 @@ let last=performance.now(),frames=0,fpsTime=0;
 function animate(now){
  requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;frames++;fpsTime+=dt;if(fpsTime>1){document.querySelector("#fps").textContent=Math.round(frames/fpsTime);frames=0;fpsTime=0}
  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+ const inputLength=Math.hypot(forward,side),inputForward=inputLength>1?forward/inputLength:forward,inputSide=inputLength>1?side/inputLength:side;
  const speed=keys.shift?15:8;
- updateAudio(dt,!!(forward||side));
+ updateAudio(dt,!!(forward||side)||moveVelocity.lengthSq()>.12);
  if(inCar&&car){
   const throttle=economy.fuel<=0?0:(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
   if(keys.space||((carSpeed>0&&throttle<0)||(carSpeed<0&&throttle>0))){carSpeed*=Math.max(0,1-4.8*dt);if(keys.space)carSpeed*=Math.max(0,1-5.5*dt)}
@@ -834,8 +837,21 @@ function animate(now){
   for(const wheel of car.userData.wheels)wheel.rotation.x-=carSpeed*dt*1.8;
   car.rotation.y=heading;document.querySelector("#speed").textContent=Math.round(Math.abs(carSpeed)*3.6);
  }
- else{heading+=side*dt*2.2;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));const dashBoost=dashTimer>0?2.8:1;dashTimer=Math.max(0,dashTimer-dt);const move=forward*speed*dt*dashBoost;moveOnGround(dir.x*move,dir.z*move);velocityY-=20*dt;local.position.y+=velocityY*dt;if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}local.rotation.y=heading}
- const walking=!inCar&&Math.abs(forward)+Math.abs(side)>.05;
+ else{
+  const forwardDir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
+  const rightDir=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));
+  const desiredVelocity=forwardDir.multiplyScalar(inputForward*speed).add(rightDir.multiplyScalar(inputSide*speed));
+  const acceleration=inputLength>0?(onGround?38:13):(onGround?48:3.5);
+  moveVelocity.x=THREE.MathUtils.damp(moveVelocity.x,desiredVelocity.x,acceleration,dt);
+  moveVelocity.z=THREE.MathUtils.damp(moveVelocity.z,desiredVelocity.z,acceleration,dt);
+  if(moveVelocity.length()<.035)moveVelocity.set(0,0,0);
+  const dashBoost=dashTimer>0?2.8:1;dashTimer=Math.max(0,dashTimer-dt);
+  moveOnGround(moveVelocity.x*dt*dashBoost,moveVelocity.z*dt*dashBoost);
+  velocityY-=20*dt;local.position.y+=velocityY*dt;
+  if(local.position.y<=0){local.position.y=0;velocityY=0;onGround=true}
+  local.rotation.y=heading;
+ }
+ const walking=!inCar&&moveVelocity.lengthSq()>.12;
  const sprinting=walking&&!!keys.shift;
  const jumping=!inCar&&local.position.y>.12;
  const rig=local.userData.rig;
