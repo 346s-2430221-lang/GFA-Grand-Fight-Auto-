@@ -132,6 +132,7 @@ io.on("connection", (socket) => {
     x: 0, y: 0, z: 0,
     heading: 0,
     color: ["#42d9ff", "#ffb84d", "#a78bfa", "#72e0a1"][Math.floor(Math.random() * 4)],
+    appearance: { skin: "#e6b995", shirt: "#42d9ff", hair: "#172638", pants: "#25364a" },
     vehicle: false,
     updatedAt: Date.now()
   };
@@ -164,6 +165,17 @@ io.on("connection", (socket) => {
     p.z = clamp(data.z, -480, 480);
     p.heading = clamp(data.heading, -1000, 1000);
     p.vehicle = Boolean(data.vehicle);
+    const look = data.appearance && typeof data.appearance === "object" ? data.appearance : {};
+    const palette = {
+      skin: ["#e6b995", "#f2cfad", "#bd8968", "#80563f"],
+      shirt: ["#42d9ff", "#ff8b62", "#a78bfa", "#72e0a1", "#f2c14e", "#f18ab6"],
+      hair: ["#172638", "#68452f", "#d7b56d", "#6b83d9", "#d66a91"],
+      pants: ["#25364a", "#30343b", "#526b55", "#6d527d"]
+    };
+    for (const [key, choices] of Object.entries(palette)) {
+      const value = typeof look[key] === "string" ? look[key].toLowerCase() : "";
+      if (choices.includes(value)) p.appearance[key] = value;
+    }
     p.updatedAt = Date.now();
     const fuelBeforeUpdate = account.fuel;
     if (p.vehicle) {
