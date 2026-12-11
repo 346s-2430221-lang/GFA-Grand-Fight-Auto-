@@ -25,7 +25,8 @@ const gasStation = { x: 27, z: 23 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const sendEconomy = (socket, profile) => socket.emit("economy:update", {
   cash: profile.cash, fuel: Math.round(profile.fuel * 10) / 10,
-  vehicles: [...profile.vehicles], mission: profile.mission, job: profile.job
+  vehicles: [...profile.vehicles], inventory: profile.inventory.map(item => ({ ...item })),
+  hotelStays: profile.hotelStays, mission: profile.mission, job: profile.job
 });
 
 io.on("connection", (socket) => {
@@ -38,7 +39,7 @@ io.on("connection", (socket) => {
     vehicle: false,
     updatedAt: Date.now()
   };
-  const profile = { cash: 1200, fuel: 100, vehicles: ["starter"], mission: null, job: null, lastFuelAt: Date.now() };
+  const profile = { cash: 1200, fuel: 100, vehicles: ["starter"], inventory: [], hotelStays: 0, mission: null, job: null, lastFuelAt: Date.now() };
   players.set(socket.id, player);
   profiles.set(socket.id, profile);
   socket.emit("world:init", Array.from(players.values()));
@@ -66,6 +67,35 @@ io.on("connection", (socket) => {
     socket.broadcast.emit("player:update", p);
     if (p.vehicle && fuelBeforeUpdate > 0 && account.fuel <= 0) socket.emit("economy:notice", "연료가 부족합니다. 주유소로 이동하세요.");
     sendEconomy(socket, account);
+  });
+
+  socket.on("city:buy", (itemId) => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account || distance(p, { x: 21, z: -21 }) > 18) return socket.emit("economy:notice", "GTF MEGA MALL 근처에서만 구매할 수 있습니다.");
+    const catalog = {
+      snack: { label: "간식", price: 25 },
+      drink: { label: "음료", price: 20 },
+      outfit: { label: "시티 의상", price: 150 }
+    };
+    const item = catalog[itemId];
+    if (!item) return;
+    if (account.cash < item.price) return socket.emit("economy:notice", "보유 금액이 부족합니다.");
+    account.cash -= item.price;
+    const owned = account.inventory.find(entry => entry.id === itemId);
+    if (owned) owned.count += 1;
+    else account.inventory.push({ id: itemId, label: item.label, count: 1 });
+    sendEconomy(socket, account);
+    socket.emit("economy:notice", item.label + " 구매 완료! 소지품에 추가됐습니다.");
+  });
+
+  socket.on("hotel:stay", () => {
+    const p = players.get(socket.id), account = profiles.get(socket.id);
+    if (!p || !account || distance(p, { x: -13, z: 21 }) > 18) return socket.emit("economy:notice", "GTF GRAND HOTEL 근처에서 숙박을 신청할 수 있습니다.");
+    if (account.cash < 100) return socket.emit("economy:notice", "숙박비 100G가 부족합니다.");
+    account.cash -= 100;
+    account.hotelStays += 1;
+    sendEconomy(socket, account);
+    socket.emit("economy:notice", "호텔 숙박 완료! 편안한 휴식을 즐기세요. (100G)");
   });
 
   socket.on("economy:buy", (vehicleId) => {
