@@ -710,7 +710,7 @@ function animate(now){
  const desired=target.clone().add(new THREE.Vector3(-camDir.x*8,5.2,-camDir.z*8));
  camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+1.3,target.z);
  const hour=(now/1000/180)%1;const daylight=.35+.65*(.5+.5*Math.sin(hour*Math.PI*2-Math.PI/2));updateAmbience(dt,daylight);sun.intensity=1.1+2.1*daylight;renderer.toneMappingExposure=.82+.38*daylight;
- scene.background.setHSL(.57,.35,.18+.42*daylight);scene.fog.color.copy(scene.background);scene.fog.near=100;scene.fog.far=440;
+ scene.background.setHSL(.57,.35,.18+.42*daylight);scene.fog.color.copy(scene.background);if(weatherMode==="clear"){scene.fog.near=100;scene.fog.far=440}else if(weatherMode==="rain"){scene.fog.near=72;scene.fog.far=300}else{scene.fog.near=28;scene.fog.far=155}
  document.querySelector("#location").textContent=Math.abs(target.x)<45&&Math.abs(target.z)<45?"DOWNTOWN":"OUTER DISTRICT";
  if(socket?.connected){sendTimer+=dt;if(sendTimer>.08){socket.emit("player:update",snapshot());sendTimer=0}}
  for(const g of remote.values()){}renderer.render(scene,camera);
